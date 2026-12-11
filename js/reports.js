@@ -36,7 +36,7 @@ export function buildReport(year, sel) {
 /* ---------- Excel ---------- */
 let XL = null;
 function loadXL() { if (XL) return XL; XL = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"; s.onload = () => res(window.ExcelJS); s.onerror = rej; document.head.appendChild(s); }); return XL; }
-export async function exportExcel(R) {
+export async function exportExcel(R, asBlob) {
   const X = await loadXL(); const wb = new X.Workbook(); wb.creator = "شنط رمضان"; wb.created = new Date();
   const NAVY = "FF13234A", GOLD = "FFF5C451", ZEB = "FFF6F3EC";
   const sheetName = t => t.replace(/[\\/*?:[\]]/g, "").slice(0, 31);
@@ -56,6 +56,7 @@ export async function exportExcel(R) {
     ws.pageSetup = { orientation: n > 7 ? "landscape" : "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
   });
   const buf = await wb.xlsx.writeBuffer(); const blob = new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  if (asBlob) return blob;
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `${R.title} - تقرير.xlsx`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
 }
 
