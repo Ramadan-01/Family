@@ -178,7 +178,7 @@ export function render() {
   if (!tab || !tab[3]()) { route(); return; }
   $("main").innerHTML = views[A.view]();
   const g = GUIDE[A.view], pg = $("main").querySelector(".pg");
-  if (g && pg && pg.firstElementChild) pg.firstElementChild.insertAdjacentHTML("afterend", `<details class="sec gd" data-k="gd-${A.view}"><summary><h3>شرح الصفحة دي</h3><span class="sm">اضغط تفتح</span></summary><div class="bd">${g.b()}</div></details>`);
+  if (g && pg) { pg.classList.add("hasg"); pg.insertAdjacentHTML("afterbegin", `<button class="gbtn" data-act="gOpen" aria-label="شرح الصفحة"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M9.6 9.2a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6M12 17h.01"/></svg>شرح</button>`); }
   views["after_" + A.view] && views["after_" + A.view]();
 }
 
@@ -197,8 +197,8 @@ function authScreen(mode) {
   if ($("aRs")) $("aRs").onclick = async () => { const e = $("aE").value.trim(); if (!e) { $("aMsg").textContent = "اكتب إيميلك الأول"; return; } try { await A.S.reset(e); $("aMsg").textContent = "بعتنالك إيميل فيه لينك لتغيير كلمة السر."; } catch (x) { $("aMsg").textContent = "الإيميل ده مش متسجل أو فيه غلط."; } };
   $("af").onsubmit = async e => { e.preventDefault(); $("aMsg").textContent = "لحظة…"; try { mode === "up" ? await A.S.signUp($("aE").value.trim(), $("aP").value) : await A.S.signIn($("aE").value.trim(), $("aP").value); } catch (x) { const c = x.code || ""; $("aMsg").textContent = c.includes("email-already") ? "الإيميل ده عليه حساب بالفعل، ادخل بيه." : c.includes("weak-password") ? "كلمة السر لازم 6 حروف أو أرقام على الأقل." : c.includes("invalid") || c.includes("wrong") || c.includes("not-found") ? "الإيميل أو كلمة السر غلط." : "حصلت مشكلة، اتأكد من النت وجرّب تاني."; } };
 }
-function profileFields(u) { return `<label class="lbl">الاسم<input class="in" id="pN" value="${esc(u.name)}" required></label><label class="lbl">رقم التليفون<input class="in" id="pPh" value="${esc(u.phone)}" inputmode="tel" dir="ltr"></label><label class="lbl">رقم الواتساب<input class="in" id="pWa" value="${esc(u.wa)}" inputmode="tel" dir="ltr" placeholder="لو نفس التليفون سيبه فاضي"></label><label class="lbl">تاريخ الميلاد<input class="in" id="pB" type="date" value="${esc(u.birth)}"></label>`; }
-const readProfile = () => ({ name: $("pN").value.trim(), phone: $("pPh").value.trim(), wa: $("pWa").value.trim() || $("pPh").value.trim(), birth: $("pB").value });
+function profileFields(u) { return `<label class="lbl">الاسم بالعربي<input class="in" id="pN" value="${esc(u.name)}" required></label><label class="lbl">الاسم بالإنجليزي<input class="in" id="pNe" value="${esc(u.nameEn)}" dir="ltr" placeholder="Name in English"></label><label class="lbl">رقم التليفون<input class="in" id="pPh" value="${esc(u.phone)}" inputmode="tel" dir="ltr"></label><label class="lbl">رقم الواتساب<input class="in" id="pWa" value="${esc(u.wa)}" inputmode="tel" dir="ltr" placeholder="لو نفس التليفون سيبه فاضي"></label><label class="lbl">تاريخ الميلاد<input class="in" id="pB" type="date" value="${esc(u.birth)}"></label>`; }
+const readProfile = () => ({ name: $("pN").value.trim(), nameEn: $("pNe").value.trim(), phone: $("pPh").value.trim(), wa: $("pWa").value.trim() || $("pPh").value.trim(), birth: $("pB").value });
 function ownerSetup() {
   gate(`<form class="pn" id="of"><h2 style="font-size:26px">أهلًا بيك، إنت أول واحد</h2><p class="sub">الحساب ده هيبقى <b>صاحب الموقع</b>: الوحيد اللي يحدد المجموعات والصلاحيات. ومينفعش يتغيّر بعد كده.</p>${profileFields({ name: "" })}<button class="btn g" type="submit">أنا صاحب الموقع، ابدأ</button><button class="btn s sm" type="button" id="oOut">مش أنا، اخرج</button><p class="sub" id="oMsg"></p></form>`);
   $("oOut").onclick = () => A.S.signOut();

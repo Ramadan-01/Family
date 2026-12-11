@@ -47,7 +47,7 @@ service cloud.firestore {
       allow read: if (signed() && request.auth.uid == uid) || can('members') || can('money') || can('dist') || can('extend');
       allow create: if isOwner() || (signed() && request.auth.uid == uid && validJoin());
       allow update: if isOwner()
-        || (signed() && request.auth.uid == uid && onlyKeys(['name', 'phone', 'wa', 'birth', 'photo', 'upd']))
+        || (signed() && request.auth.uid == uid && onlyKeys(['name', 'nameEn', 'phone', 'wa', 'birth', 'photo', 'upd']))
         || (signed() && request.auth.uid == uid && validJoin())
         || (can('extend') && !(resource.data.group in ['admin', 'owner']) && onlyKeys(['exp', 'upd']));
       allow delete: if isOwner();

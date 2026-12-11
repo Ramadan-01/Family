@@ -273,3 +273,16 @@ details.gd>summary h3{color:var(--gold)}
 .gd ul{margin:0;padding-inline-start:20px;display:grid;gap:6px}
 .gd h4{font:600 16px "Readex Pro";margin:6px 0 0;color:var(--ink)}
 .gd a.sm{color:var(--sky);text-decoration:none}
+
+/* page help button + modal */
+.pg{position:relative}
+.pg.hasg>:nth-child(2){padding-inline-end:88px}
+.gbtn{position:absolute;top:20px;inset-inline-end:max(16px,4vw);display:inline-flex;align-items:center;gap:6px;border:1px solid rgba(245,196,81,.5);background:rgba(245,196,81,.12);color:var(--gold);border-radius:99px;padding:6px 12px;min-height:40px;font:600 14px "Readex Pro";z-index:2}
+.gbtn svg{width:20px;height:20px}
+.gmod{position:fixed;inset:0;z-index:95;background:rgba(4,9,22,.72);display:grid;place-items:center;padding:16px}
+.gbox{width:100%;max-width:560px;max-height:85vh;overflow:auto;background:var(--pn);border:1px solid rgba(245,196,81,.45);border-radius:20px;padding:14px 16px 16px;display:grid;gap:10px;box-shadow:0 20px 50px rgba(0,0,0,.5)}
+.ghd{position:sticky;top:-14px;background:var(--pn);display:flex;align-items:center;justify-content:space-between;gap:10px;padding-block:4px}
+.ghd h3{color:var(--gold);font-size:19px}
+.gbox .bd{padding:0;display:grid;gap:10px}
+/* desktop: rows of chips and the tab bar wrap instead of hiding */
+@media(min-width:900px){.chips.row{flex-wrap:wrap;overflow:visible}.tabs{flex-wrap:wrap;overflow:visible}}
