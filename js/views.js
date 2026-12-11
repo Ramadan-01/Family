@@ -1,5 +1,6 @@
 import { A, ST, $, esc, fm, f1, f2, pct, toN, uid, ago, dateStr, waLink, waNum, toast, armBtn, stp, ICON, QN, UNITS, uf, PERMS, ALLP, DEF_GROUPS, BRANDS, nm, can, isOwner, cats, catOf, qty, wOf, baseLbl, sizeLbl, perBase, unitP, Q, yQuotes, qOf, chosen, lastKg, shrink, persons, pname, yOrders, orderVal, yMoney, plan, acct, holder, saveSet, changed, put, del, render, schedule, prevYear, mergeHist, calcYear, avatar, signOut, SITE, defSet } from "./app.js";
 import { exportExcel, exportPDF, buildReport } from "./reports.js";
+import { GUIDE, ABOUT, TIPS } from "./guide.js";
 
 export const views = {};
 const ACT = {}, CHG = {}, INP = {};
@@ -386,3 +387,9 @@ ACT.closeY = b => armBtn(b, async () => { const y = A.YEAR, P = A.P; const o = {
   A.HO[y] = o; const ops = [["set", "meta/history", { json: JSON.stringify(A.HO), at: Date.now() }]]; Object.values(ST.users).forEach(u => { if (u.persist === false && u.active !== false && u.group !== "owner") ops.push(["merge", "users/" + u.id, { active: false, upd: Date.now() }]); });
   A.SET.choice = {}; A.SET.split = {}; A.SET.payer = {}; if (A.SET.yMode === "manual") A.SET.yMan = y + 1; mergeHist(); calcYear(); ops.push(["set", "meta/settings", Object.assign({}, A.SET, { at: Date.now() })]);
   try { await A.S.batch(ops); toast(`اتقفل موسم ${y}، وده موسم ${A.YEAR}`); } catch (e) { toast("ماتقفلش، جرّب تاني"); } render(); }, "متأكد؟ دوس تاني تقفل الموسم");
+
+/* ======================= GUIDE ======================= */
+views.guide = () => `<div class="wrap pg"><div><h2>دليل الاستخدام</h2><p class="sub">اضغط على أي عنوان يفتحلك شرحه.</p></div>
+  <details class="sec gd" data-k="g-about"><summary><h3>نبذة عن الموقع</h3></summary><div class="bd">${ABOUT()}</div></details>
+  <details class="sec gd" data-k="g-tips"><summary><h3>نصايح سريعة</h3></summary><div class="bd">${TIPS()}</div></details>
+  ${Object.entries(GUIDE).filter(([, g]) => g.ok()).map(([k, g]) => `<details class="sec gd" data-k="g-${k}"><summary><h3>${esc(g.t)}</h3><a class="sm" href="#${k}" onclick="event.stopPropagation()">افتح الصفحة</a></summary><div class="bd">${g.b()}</div></details>`).join("")}</div>`;

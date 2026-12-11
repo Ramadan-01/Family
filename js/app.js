@@ -1,6 +1,7 @@
 import { makeStore } from "./store.js";
 import { HIST as H0 } from "./hist.js";
 import { views } from "./views.js";
+import { GUIDE } from "./guide.js";
 
 const DEMO = new URLSearchParams(location.search).has("demo");
 export const SITE = "https://ramadan-01.github.io/Family/";
@@ -155,6 +156,7 @@ export const TABS = [
   ["songs", "الأغاني", T('<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>'), () => can("songs")],
   ["chat", "الشات", T('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z"/>'), () => can("chat")],
   ["members", "الأعضاء", T('<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.5 3-6 7-6s7 2.5 7 6M16 4.5a3.5 3.5 0 0 1 0 7M18 14c2.5.6 4 2.8 4 6"/>'), () => can("owner") || can("members") || can("invite") || can("extend")],
+  ["guide", "الدليل", T('<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2Z"/><path d="M4 19V5M9 7h6M9 11h6"/>'), () => true],
   ["profile", "ملفي", T('<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/>'), () => true],
   ["settings", "الإعدادات", T('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>'), () => can("owner")],
 ];
@@ -175,6 +177,8 @@ export function render() {
   const tab = TABS.find(t => t[0] === A.view);
   if (!tab || !tab[3]()) { route(); return; }
   $("main").innerHTML = views[A.view]();
+  const g = GUIDE[A.view], pg = $("main").querySelector(".pg");
+  if (g && pg && pg.firstElementChild) pg.firstElementChild.insertAdjacentHTML("afterend", `<details class="sec gd" data-k="gd-${A.view}"><summary><h3>شرح الصفحة دي</h3><span class="sm">اضغط تفتح</span></summary><div class="bd">${g.b()}</div></details>`);
   views["after_" + A.view] && views["after_" + A.view]();
 }
 

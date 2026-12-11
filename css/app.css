@@ -264,3 +264,12 @@ svg text{font:13px "Readex Pro";fill:var(--mute);paint-order:stroke;stroke:var(-
   #print .meta{color:#666;font-size:9pt}
   #print .up{color:#b01e2b}#print .dn{color:#1d7a4c}
 }
+
+/* guide */
+details.gd{border-color:rgba(245,196,81,.35);background:linear-gradient(180deg,rgba(245,196,81,.07),transparent 60%),var(--pn)}
+details.gd>summary h3{color:var(--gold)}
+.gd .bd{font-size:15.5px;line-height:1.8}
+.gd p{margin:0}
+.gd ul{margin:0;padding-inline-start:20px;display:grid;gap:6px}
+.gd h4{font:600 16px "Readex Pro";margin:6px 0 0;color:var(--ink)}
+.gd a.sm{color:var(--sky);text-decoration:none}
