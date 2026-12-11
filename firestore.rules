@@ -1,0 +1,95 @@
+rules_version = '2';
+// قواعد حماية موقع شنط رمضان. تتلزق كلها في Firestore ← Rules ← Publish
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signed() { return request.auth != null; }
+    function ownerSet() { return exists(/databases/$(database)/documents/meta/owner); }
+    function isOwner() { return signed() && ownerSet() && get(/databases/$(database)/documents/meta/owner).data.uid == request.auth.uid; }
+    function hasMe() { return signed() && exists(/databases/$(database)/documents/users/$(request.auth.uid)); }
+    function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function activeMe() { return hasMe() && me().active == true && (me().exp == 0 || me().exp > request.time.toMillis()); }
+    function can(p) { return isOwner() || (activeMe() && p in me().eff); }
+    function member() { return isOwner() || activeMe(); }
+    function onlyKeys(ks) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(ks); }
+
+    // صاحب الموقع: أول حساب يسجّل نفسه، ومينفعش يتغيّر بعد كده
+    match /meta/owner {
+      allow read: if signed();
+      allow create: if signed() && !ownerSet() && request.resource.data.uid == request.auth.uid;
+    }
+    // المجموعات وصلاحياتها: صاحب الموقع بس يعدّلها
+    match /meta/groups {
+      allow read: if isOwner() || can('invite');
+      allow write: if isOwner();
+    }
+    match /meta/settings {
+      allow read: if member();
+      allow write: if can('edit') || can('dist') || can('money');
+    }
+    match /meta/history {
+      allow read: if member();
+      allow write: if isOwner();
+    }
+
+    function inv(id) { return get(/databases/$(database)/documents/invites/$(id)).data; }
+    function validJoin() {
+      let d = request.resource.data;
+      let i = inv(d.inviteId);
+      return (i.linkExp == 0 || i.linkExp > request.time.toMillis())
+        && i.used < i.maxUses
+        && d.group == i.group && d.eff == i.perms
+        && d.custom == false && d.active == true && d.buyer == false
+        && ((i.days == 0 && d.exp == 0) || (i.days > 0 && d.exp > 0 && d.exp <= request.time.toMillis() + i.days * 86400000 + 600000));
+    }
+
+    match /users/{uid} {
+      allow read: if (signed() && request.auth.uid == uid) || can('members') || can('money') || can('dist') || can('extend');
+      allow create: if isOwner() || (signed() && request.auth.uid == uid && validJoin());
+      allow update: if isOwner()
+        || (signed() && request.auth.uid == uid && onlyKeys(['name', 'phone', 'wa', 'birth', 'photo', 'upd']))
+        || (signed() && request.auth.uid == uid && validJoin())
+        || (can('extend') && !(resource.data.group in ['admin', 'owner']) && onlyKeys(['exp', 'upd']));
+      allow delete: if isOwner();
+    }
+
+    match /invites/{id} {
+      allow get: if signed();
+      allow list: if isOwner() || can('invite');
+      allow create: if isOwner() || (can('invite')
+        && !(request.resource.data.group in ['admin', 'owner'])
+        && request.resource.data.perms == get(/databases/$(database)/documents/meta/groups).data.g[request.resource.data.group].perms);
+      allow update: if isOwner()
+        || (can('invite') && !(resource.data.group in ['admin', 'owner']) && onlyKeys(['linkExp']))
+        || (signed() && onlyKeys(['used']) && request.resource.data.used == resource.data.used + 1 && resource.data.used < resource.data.maxUses);
+      allow delete: if isOwner();
+    }
+
+    match /people/{id} {
+      allow read: if can('money') || can('members') || can('dist');
+      allow write: if isOwner() || can('money');
+    }
+    match /quotes/{id} {
+      allow read: if can('prices') || can('plan') || can('reports');
+      allow write: if can('edit');
+    }
+    match /money/{id} {
+      allow read: if can('money') || (signed() && resource.data.mem == request.auth.uid);
+      allow write: if can('money');
+    }
+    match /orders/{id} {
+      allow read: if can('orders') || can('plan') || (signed() && resource.data.mem == request.auth.uid);
+      allow create, update: if can('orders') || can('edit') || (activeMe() && request.resource.data.mem == request.auth.uid);
+      allow delete: if isOwner() || (signed() && resource.data.mem == request.auth.uid);
+    }
+    match /chat/{id} {
+      allow read: if can('chat');
+      allow create: if can('chat') && request.resource.data.uid == request.auth.uid;
+      allow delete: if isOwner();
+    }
+    match /songs/{id} {
+      allow read: if can('songs');
+      allow write: if can('songsEdit');
+    }
+  }
+}
