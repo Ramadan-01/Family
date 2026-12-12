@@ -81,6 +81,12 @@ service cloud.firestore {
       allow update: if can('money') || (member() && resource.data.get('conf', '') == request.auth.uid && onlyKeys(['status', 'okAt']) && request.resource.data.status in ['ok', 'bad']);
       allow delete: if isOwner() || (can('money') && resource.data.by == request.auth.uid);
     }
+    // الأسامي والمشترين: كل عضو يكتب اسمه هو بس، وصاحب الموقع يكتب أي حاجة
+    match /meta/dir {
+      allow read: if member();
+      allow create: if isOwner() || (member() && request.resource.data.keys().hasOnly([request.auth.uid]));
+      allow update: if isOwner() || (member() && request.resource.data.diff(resource.data).affectedKeys().hasOnly([request.auth.uid]));
+    }
     match /meta/totals {
       allow read, write: if member();
     }

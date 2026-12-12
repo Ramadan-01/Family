@@ -51,7 +51,7 @@ export const nm = k => ({ "ارز": "أرز", "صلصه": "صلصة" })[k] || k;
 /* ================= state ================= */
 export const ST = { quotes: {}, money: {}, orders: {}, chat: {}, songs: {}, invites: {}, users: {}, people: {}, shares: {}, notes: {} };
 export const defSet = () => ({ v: 4, mode: "money", money: 195000, mAuto: false, target: 427, fixed: 2200, qty: {}, choice: {}, split: {}, loc: {}, locs: ["بيت هاني", "بيت هيثم", "بيت الاء"], trucks: [{ n: "ربع نقل", t: 1.5 }, { n: "نص نقل", t: 3.5 }, { n: "جامبو", t: 7 }], extra: [], payer: {}, dist: {}, yMode: "auto", yMan: 2027, at: 0 });
-export const A = { S: null, AUTH: null, ME: null, OWNER: undefined, SET: defSet(), HO: {}, H: H0, GROUPS: null, YEAR: 2027, P: null, BUILT: {}, view: "survey", joinCode: null, demo: DEMO, TOT: {} };
+export const A = { S: null, AUTH: null, ME: null, OWNER: undefined, SET: defSet(), HO: {}, H: H0, GROUPS: null, YEAR: 2027, P: null, BUILT: {}, view: "survey", joinCode: null, demo: DEMO, TOT: {}, DIR: null };
 try { A.joinCode = sessionStorage.getItem("rbjoin"); } catch (e) {}
 
 export const isOwner = () => !!(A.AUTH && A.OWNER && A.OWNER === A.AUTH.uid);
@@ -80,7 +80,9 @@ export function chosen(c) { const q = Q(A.SET.choice[c.key]); if (q && q.cat ===
 export function lastKg(c) { const i = A.H.items[prevYear()]?.[c.key]; if (!i || !i.k) return null; return c.key === "شنط" ? i.p / i.k : i.p / i.k / (i.w || 1); }
 export function shrink(q) { if (!q || q.builtin || uf(q.su)[2] === "pc") return ""; const pool = [...Object.values(A.BUILT), ...Object.values(ST.quotes)].filter(o => o !== q && o.cat === q.cat && o.brand && q.brand && o.brand.trim() === q.brand.trim() && uf(o.su)[2] === uf(q.su)[2] && wOf(o) > wOf(q) + 1e-9); if (!pool.length) return ""; const o = pool.sort((a, b) => wOf(b) - wOf(a))[0]; const d = (perBase(q) - perBase(o)) / perBase(o) * 100; return `عبوة ${q.brand} صغرت من ${sizeLbl(o)} لـ ${sizeLbl(q)}${d > 0 ? `، و${baseLbl(q)} الحقيقي زاد ${d.toFixed(0)}%` : ""}`; }
 
-export const persons = () => { const m = {}; Object.values(ST.users).forEach(u => m[u.id] = { id: u.id, name: u.name || u.email || "عضو", phone: u.phone, wa: u.wa, user: true, buyer: !!u.buyer, active: u.active !== false }); Object.values(ST.people).forEach(p => m[p.id] = Object.assign({ active: true }, p)); if (A.AUTH && A.ME && !m[A.AUTH.uid]) m[A.AUTH.uid] = { id: A.AUTH.uid, name: A.ME.name, user: true, buyer: !!A.ME.buyer, active: true }; return m; };
+export const persons = () => { const m = {}; const D = A.DIR || {}, B = D._b || []; Object.entries(D).forEach(([id, n]) => { if (id[0] !== "_" && typeof n === "string") m[id] = { id, name: n, user: true, buyer: B.includes(id), active: true }; }); Object.values(ST.users).forEach(u => m[u.id] = Object.assign({}, m[u.id], { id: u.id, name: u.name || u.email || "عضو", phone: u.phone, wa: u.wa, user: true, buyer: !!u.buyer, active: u.active !== false })); Object.values(ST.people).forEach(p => m[p.id] = Object.assign({ active: true }, p)); if (A.AUTH && A.ME && !m[A.AUTH.uid]) m[A.AUTH.uid] = { id: A.AUTH.uid, name: A.ME.name, user: true, buyer: !!A.ME.buyer, active: true }; return m; };
+// صاحب الموقع بيحدّث قايمة المشترين والأسامي لما يتغيروا
+export function syncDir() { if (!isOwner() || !A.DIR || !Object.keys(ST.users).length) return; const D = A.DIR, us = Object.values(ST.users).filter(u => u.active !== false); const b = us.filter(u => u.buyer).map(u => u.id).sort(); const patch = {}; if (JSON.stringify((D._b || []).slice().sort()) !== JSON.stringify(b)) patch._b = b; us.forEach(u => { if (u.name && D[u.id] !== u.name) patch[u.id] = u.name; }); if (Object.keys(patch).length) A.S.set("meta/dir", patch, true).catch(() => {}); }
 export const pname = id => persons()[id]?.name || (id === A.AUTH?.uid ? A.ME?.name : "") || "—";
 export const yOrders = () => Object.values(ST.orders).filter(o => (o.yr || A.YEAR) === A.YEAR);
 export function persUnits() { const u = {}; yOrders().filter(o => o.status >= 1).forEach(o => { for (const [qid, n] of Object.entries(o.items || {})) if (n > 0) u[qid] = (u[qid] || 0) + n; }); Object.values(ST.shares).filter(s => (s.yr || A.YEAR) === A.YEAR && s.status === "done").forEach(s => { const n = Object.values(s.parts || {}).reduce((a, p) => a + (+p.n || 0), 0); u[s.qid] = (u[s.qid] || 0) + n; }); return u; }
@@ -162,6 +164,8 @@ function startData() {
   if (can("owner") || can("contrib")) col("money"); else { const parts = {}; ["owner", "to", "from", "by"].forEach(f => w(S.watchCol("money", { where: [f, "==", me] }, m => { parts[f] = m; ST.money = Object.assign({}, ...Object.values(parts)); schedule(); }, e => console.warn("money", f, e?.code)))); }
   col("shares"); if (isOwner()) col("notes", { order: ["at", "desc"], limit: 120 }); else col("notes", { where: ["to", "in", [null, me]] });
   w(S.watchDoc("meta/totals", d => { A.TOT = d || {}; schedule(); }, () => {}));
+  // قايمة الأسامي والمشترين: كل الأعضاء بيشوفوها (من غير تليفونات ولا إيميلات)
+  w(S.watchDoc("meta/dir", d => { A.DIR = d || {}; const me = A.AUTH.uid, nm0 = A.ME?.name || ""; if (nm0 && A.DIR[me] !== nm0) S.set("meta/dir", { [me]: nm0 }, true).catch(() => {}); syncDir(); schedule(); }, () => {}));
   if (can("orders") || can("plan")) col("orders"); else col("orders", { where: ["mem", "==", me] });
   if (can("chat")) col("chat", { order: ["at", "desc"], limit: 300 });
   if (can("songs")) col("songs");
@@ -203,7 +207,7 @@ function renderTabs() { const nav = $("tabs"); const ok = TABS.filter(t => t[3](
 function renderWho() { const w = $("who"); if (!A.ME) { w.hidden = true; return; } w.hidden = false; w.innerHTML = `${avatar(A.ME)}<span>${esc((A.ME.name || "").split(" ")[0] || "ملفي")}</span>`; }
 export const avatar = (u, lg) => `<span class="av ${lg ? "lg" : ""}">${u && u.photo ? `<img src="${esc(u.photo)}" alt="">` : esc(((u && u.name) || "؟").trim().charAt(0))}</span>`;
 
-export function render() {
+export function render() { syncDir();
   if (!A.ready) return;
   calcYear(); $("yr").textContent = A.YEAR; A.BUILT = builtins(); A.P = plan();
   renderTabs(); renderWho(); N.renderBell(); N.renderCountdown();
