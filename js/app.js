@@ -2,6 +2,7 @@ import { makeStore } from "./store.js";
 import { HIST as H0 } from "./hist.js";
 import { views } from "./views.js";
 import { GUIDE } from "./guide.js";
+import * as N from "./notify.js";
 
 const DEMO = new URLSearchParams(location.search).has("demo");
 export const SITE = "https://ramadan-01.github.io/Family/";
@@ -35,10 +36,10 @@ export const ICON = {
 export const QN = { 3: "جيدة", 2: "مقبولة", 1: "ضعيفة", 0: "مش متقيّمة" };
 export const UNITS = [["جم", .001, "kg"], ["كجم", 1, "kg"], ["مل", .001, "l"], ["لتر", 1, "l"], ["قطعة", 0, "pc"]];
 export const uf = su => UNITS.find(u => u[0] === su) || UNITS[1];
-export const PERMS = [["prices", "الأسعار والمقارنة"], ["edit", "تسجيل الأسعار وتعديل الخطة"], ["plan", "الخطة"], ["orders", "كل طلبات العيلة"], ["money", "الفلوس كلها"], ["dist", "التوزيع"], ["years", "السنين"], ["reports", "التقارير والتصدير"], ["chat", "الشات"], ["songs", "الأغاني"], ["songsEdit", "إضافة وترتيب الأغاني"], ["members", "قائمة الأعضاء والتواصل"], ["extend", "مد مدة الأعضاء"], ["invite", "إرسال دعوات"]];
+export const PERMS = [["prices", "الأسعار والمقارنة"], ["edit", "تسجيل الأسعار وتعديل الخطة"], ["plan", "الخطة"], ["orders", "كل طلبات العيلة"], ["money", "الفلوس كلها"], ["contrib", "مساهمات الشنط (سرّي)"], ["dist", "التوزيع"], ["years", "السنين"], ["reports", "التقارير والتصدير"], ["chat", "الشات"], ["songs", "الأغاني"], ["songsEdit", "إضافة وترتيب الأغاني"], ["members", "قائمة الأعضاء والتواصل"], ["extend", "مد مدة الأعضاء"], ["invite", "إرسال دعوات"]];
 export const ALLP = PERMS.map(p => p[0]);
 export const DEF_GROUPS = { g: {
-  admin: { name: "مدير", perms: ALLP.slice(), fixed: true },
+  admin: { name: "مدير", perms: ALLP.filter(p => p !== "contrib"), fixed: true },
   buyer: { name: "مشتري", perms: ["prices", "edit", "plan", "money", "dist", "years", "reports", "chat", "songs"], fixed: true },
   family: { name: "عيلة", perms: ["prices", "plan", "chat", "songs"], fixed: true },
   guest: { name: "زائر", perms: ["prices", "songs"], fixed: true },
@@ -48,9 +49,9 @@ export const BRANDS = { "ارز": ["حبوبه", "الساعة", "الضحى"], 
 export const nm = k => ({ "ارز": "أرز", "صلصه": "صلصة" })[k] || k;
 
 /* ================= state ================= */
-export const ST = { quotes: {}, money: {}, orders: {}, chat: {}, songs: {}, invites: {}, users: {}, people: {} };
+export const ST = { quotes: {}, money: {}, orders: {}, chat: {}, songs: {}, invites: {}, users: {}, people: {}, shares: {}, notes: {} };
 export const defSet = () => ({ v: 4, mode: "money", money: 195000, mAuto: false, target: 427, fixed: 2200, qty: {}, choice: {}, split: {}, loc: {}, locs: ["بيت هاني", "بيت هيثم", "بيت الاء"], trucks: [{ n: "ربع نقل", t: 1.5 }, { n: "نص نقل", t: 3.5 }, { n: "جامبو", t: 7 }], extra: [], payer: {}, dist: {}, yMode: "auto", yMan: 2027, at: 0 });
-export const A = { S: null, AUTH: null, ME: null, OWNER: undefined, SET: defSet(), HO: {}, H: H0, GROUPS: null, YEAR: 2027, P: null, BUILT: {}, view: "survey", joinCode: null, demo: DEMO };
+export const A = { S: null, AUTH: null, ME: null, OWNER: undefined, SET: defSet(), HO: {}, H: H0, GROUPS: null, YEAR: 2027, P: null, BUILT: {}, view: "survey", joinCode: null, demo: DEMO, TOT: {} };
 try { A.joinCode = sessionStorage.getItem("rbjoin"); } catch (e) {}
 
 export const isOwner = () => !!(A.AUTH && A.OWNER && A.OWNER === A.AUTH.uid);
@@ -82,9 +83,14 @@ export function shrink(q) { if (!q || q.builtin || uf(q.su)[2] === "pc") return 
 export const persons = () => { const m = {}; Object.values(ST.users).forEach(u => m[u.id] = { id: u.id, name: u.name || u.email || "عضو", phone: u.phone, wa: u.wa, user: true, buyer: !!u.buyer, active: u.active !== false }); Object.values(ST.people).forEach(p => m[p.id] = Object.assign({ active: true }, p)); if (A.AUTH && A.ME && !m[A.AUTH.uid]) m[A.AUTH.uid] = { id: A.AUTH.uid, name: A.ME.name, user: true, buyer: !!A.ME.buyer, active: true }; return m; };
 export const pname = id => persons()[id]?.name || (id === A.AUTH?.uid ? A.ME?.name : "") || "—";
 export const yOrders = () => Object.values(ST.orders).filter(o => (o.yr || A.YEAR) === A.YEAR);
-export function persUnits() { const u = {}; yOrders().filter(o => o.status >= 1).forEach(o => { for (const [qid, n] of Object.entries(o.items || {})) if (n > 0) u[qid] = (u[qid] || 0) + n; }); return u; }
+export function persUnits() { const u = {}; yOrders().filter(o => o.status >= 1).forEach(o => { for (const [qid, n] of Object.entries(o.items || {})) if (n > 0) u[qid] = (u[qid] || 0) + n; }); Object.values(ST.shares).filter(s => (s.yr || A.YEAR) === A.YEAR && s.status === "done").forEach(s => { const n = Object.values(s.parts || {}).reduce((a, p) => a + (+p.n || 0), 0); u[s.qid] = (u[s.qid] || 0) + n; }); return u; }
+export const myShareVal = pid => Object.values(ST.shares).filter(s => (s.yr || A.YEAR) === A.YEAR && s.status === "done" && s.parts && s.parts[pid]).reduce((a, s) => a + (Q(s.qid) ? unitP(Q(s.qid)) * (+s.parts[pid].n || 0) : 0), 0);
 export const orderVal = o => Object.entries(o?.items || {}).reduce((a, [qid, n]) => a + (Q(qid) ? unitP(Q(qid)) * n : 0), 0);
-export const yMoney = () => Object.values(ST.money).filter(m => (m.yr || A.YEAR) === A.YEAR);
+export function normM(m) { if (m.type) return m; const amt = +m.amt || 0; return Object.assign({}, m, { type: m.kind === "مصروف" ? "exp" : "pay", owner: m.mem, to: m.holder, from: m.kind === "مصروف" ? m.holder : null, bags: m.kind === "شنط" ? amt : 0, pers: m.kind === "شخصي" ? amt : 0, amt, cash: m.how === "تحويل" ? 0 : amt, tr: m.how === "تحويل" ? amt : 0, status: "ok" }); }
+export const okM = m => m.status !== "pending" && m.status !== "bad";
+export const yMoney = (all) => Object.values(ST.money).map(normM).filter(m => (m.yr || A.YEAR) === A.YEAR && (all || okM(m)));
+export const canAllMoney = () => isOwner() || can("contrib");
+export const totals = (yr = A.YEAR) => { if (canAllMoney() && yr === A.YEAR) { const t = { bags: 0, pers: 0 }; yMoney().forEach(m => { if (m.type === "pay") { t.bags += +m.bags || 0; t.pers += +m.pers || 0; } if (m.type === "ret") t[m.of === "bags" ? "bags" : "pers"] -= +m.amt || 0; }); return t; } return Object.assign({ bags: 0, pers: 0 }, (A.TOT || {})[yr]); };
 
 export function rowsFor(N, pick, PU) {
   PU = PU || persUnits(); const used = new Set(); const rows = []; const S = A.SET;
@@ -97,7 +103,7 @@ export function rowsFor(N, pick, PU) {
   let all = +S.fixed || 0, pers = 0; rows.forEach(r => { r.units = r.ct * r.q.k; r.cost = r.ct * r.q.p; r.persCost = r.pu * unitP(r.q); r.bagU = r.role === "pers" ? 0 : r.units - r.pu; r.bagCost = r.cost - r.persCost; r.kg = r.units * wOf(r.q); r.pal = r.q.pal ? r.ct / r.q.pal : null; all += r.cost; pers += r.persCost; });
   return { rows, all, pers, bags: all - pers };
 }
-export function bagMoney() { if (A.SET.mAuto) { const s = yMoney().filter(m => m.kind === "شنط").reduce((a, m) => a + m.amt, 0); if (s > 0) return s; } return +A.SET.money || 0; }
+export function bagMoney() { if (A.SET.mAuto) { const s = totals().bags; if (s > 0) return s; } return +A.SET.money || 0; }
 export function plan(pick) {
   const PU = persUnits(); const M = bagMoney(); let N; const S = A.SET;
   const per = cats().reduce((a, c) => { const q = (pick && pick[c.key]) || chosen(c); return a + (q ? unitP(q) * qty(c) : 0); }, 0);
@@ -106,8 +112,33 @@ export function plan(pick) {
   const r = rowsFor(N, pick, PU); const bagKg = cats().filter(c => c.key !== "شنط").reduce((a, c) => { const q = (pick && pick[c.key]) || chosen(c); return a + (q ? wOf(q) * qty(c) : 0); }, 0); const net = r.rows.reduce((a, x) => a + x.kg, 0);
   return { N, ...r, M, per: N ? r.bags / N : 0, left: M - r.bags, bagKg, net, gross: net * 1.05, next: pick ? 0 : rowsFor(N + 1, null, PU).bags - r.bags };
 }
-export function acct(pid) { const ms = yMoney().filter(m => m.mem === pid); const sum = (k, h) => ms.filter(m => m.kind === k && (!h || m.how === h)).reduce((a, m) => a + m.amt, 0); const totB = yMoney().filter(m => m.kind === "شنط").reduce((a, m) => a + m.amt, 0); const o = ST.orders[A.YEAR + "_" + pid]; const ov = o && o.status >= 1 ? orderVal(o) : 0; return { bags: sum("شنط"), pers: sum("شخصي"), cash: sum("شنط", "كاش") + sum("شخصي", "كاش"), tr: sum("شنط", "تحويل") + sum("شخصي", "تحويل"), share: totB ? sum("شنط") / totB * 100 : 0, ov, bal: sum("شخصي") - ov, ms, o }; }
-export function holder(hid) { const rec = yMoney().filter(m => m.holder === hid && (m.kind === "شنط" || m.kind === "شخصي")).reduce((a, m) => a + m.amt, 0); const exp = yMoney().filter(m => m.holder === hid && m.kind === "مصروف").reduce((a, m) => a + m.amt, 0); const buy = A.P.rows.filter(r => A.SET.payer[r.q.id] === hid).reduce((a, r) => a + r.cost, 0); return { rec, exp, buy, left: rec - exp - buy }; }
+export function acct(pid, yr = A.YEAR) {
+  const all = Object.values(ST.money).map(normM).filter(m => (m.yr || A.YEAR) === yr && okM(m));
+  const pays = all.filter(m => m.type === "pay" && m.owner === pid), rets = all.filter(m => m.type === "ret" && m.owner === pid);
+  const sum = (a, f) => a.reduce((x, m) => x + (+m[f] || 0), 0);
+  const bags = sum(pays, "bags") - rets.filter(m => m.of === "bags").reduce((x, m) => x + (+m.amt || 0), 0);
+  const pers = sum(pays, "pers") - rets.filter(m => m.of !== "bags").reduce((x, m) => x + (+m.amt || 0), 0);
+  const cash = sum(pays, "cash") - sum(rets, "cash"), tr = sum(pays, "tr") - sum(rets, "tr");
+  const totB = totals(yr).bags; const o = ST.orders[yr + "_" + pid];
+  const ov = (o && o.status >= 1 ? orderVal(o) : 0) + (yr === A.YEAR ? myShareVal(pid) : 0);
+  const bal = pers - ov; const cu = custody(pid, yr);
+  return { bags, pers, cash, tr, share: totB ? bags / totB * 100 : 0, ov, bal, o, cu, closed: Math.abs(bal) < 1 && Math.abs(cu.others) < 1, ms: Object.values(ST.money).map(normM).filter(m => (m.yr || A.YEAR) === yr && [m.owner, m.to, m.from, m.by].includes(pid)) };
+}
+// الفلوس اللي مع الشخص ده دلوقتي، متقسمة حسب صاحبها
+export function custody(hid, yr = A.YEAR) {
+  const by = {}; const add = (o, v) => { by[o] = (by[o] || 0) + v; };
+  Object.values(ST.money).map(normM).filter(m => (m.yr || A.YEAR) === yr && okM(m)).forEach(m => {
+    const amt = m.type === "pay" ? (+m.bags || 0) + (+m.pers || 0) : (+m.amt || 0);
+    if (m.type === "pay" && m.to === hid) add(m.owner, amt);
+    if (m.type === "hand") { if (m.to === hid) add(m.owner, amt); if (m.from === hid) add(m.owner, -amt); }
+    if (m.type === "ret" && m.from === hid) add(m.owner, -amt);
+  });
+  Object.keys(by).forEach(k => { if (Math.abs(by[k]) < .5) delete by[k]; });
+  const total = Object.values(by).reduce((a, v) => a + v, 0);
+  return { by, total, others: Object.entries(by).filter(([k]) => k !== hid).reduce((a, [, v]) => a + v, 0) };
+}
+export function holder(hid) { const c = custody(hid); const exp = yMoney().filter(m => m.type === "exp" && m.from === hid).reduce((a, m) => a + (+m.amt || 0), 0); const buy = A.P.rows.filter(r => A.SET.payer[r.q.id] === hid).reduce((a, r) => a + r.cost, 0); return { rec: c.total, exp, buy, left: c.total - exp - buy, by: c.by }; }
+export const pendingForMe = () => Object.values(ST.money).map(normM).filter(m => m.status === "pending" && m.conf === A.AUTH?.uid);
 
 /* ================= persistence ================= */
 let setTm = null;
@@ -123,12 +154,14 @@ function startData() {
   const key = isOwner() + "|" + (A.ME?.eff || []).join(",");
   if (key === dataKey) return; stopData(); dataKey = key; const S = A.S, me = A.AUTH.uid;
   const w = (fn) => subs.push(fn);
-  const col = (name, o) => w(S.watchCol(name, o || {}, m => { ST[name] = m; schedule(); }, e => console.warn(name, e?.code)));
+  const col = (name, o) => w(S.watchCol(name, o || {}, m => { ST[name] = m; schedule(); N.onData(); }, e => console.warn(name, e?.code)));
   w(S.watchDoc("meta/settings", d => { if (d && d.v === 4 && (d.at || 0) >= (A.SET.at || 0) - 1) { A.SET = Object.assign(defSet(), d); } schedule(); }, e => console.warn("settings", e?.code)));
   w(S.watchDoc("meta/history", d => { A.HO = (d && d.json) ? JSON.parse(d.json) : {}; mergeHist(); schedule(); }, e => console.warn("history", e?.code)));
   if (can("owner") || can("invite")) w(S.watchDoc("meta/groups", d => { A.GROUPS = d || DEF_GROUPS; schedule(); }, () => {}));
   if (can("prices") || can("plan") || can("reports")) col("quotes");
-  if (can("money")) col("money"); else col("money", { where: ["mem", "==", me] });
+  if (can("owner") || can("contrib")) col("money"); else { const parts = {}; ["owner", "to", "from", "by"].forEach(f => w(S.watchCol("money", { where: [f, "==", me] }, m => { parts[f] = m; ST.money = Object.assign({}, ...Object.values(parts)); schedule(); }, e => console.warn("money", f, e?.code)))); }
+  col("shares"); if (isOwner()) col("notes", { order: ["at", "desc"], limit: 120 }); else col("notes", { where: ["to", "in", [null, me]] });
+  w(S.watchDoc("meta/totals", d => { A.TOT = d || {}; schedule(); }, () => {}));
   if (can("orders") || can("plan")) col("orders"); else col("orders", { where: ["mem", "==", me] });
   if (can("chat")) col("chat", { order: ["at", "desc"], limit: 300 });
   if (can("songs")) col("songs");
@@ -166,14 +199,14 @@ function captureJoin() { const h = location.hash.slice(1); if (h.startsWith("joi
 captureJoin();
 addEventListener("hashchange", () => { const j = captureJoin(); if (A.ready && !j) route(); else if (j) { if (!A.AUTH) authScreen("up"); else { A.ready = false; evaluate(); } } });
 
-function renderTabs() { const nav = $("tabs"); const ok = TABS.filter(t => t[3]()); nav.hidden = false; nav.innerHTML = ok.map(([v, l, ic]) => `<a href="#${v}" ${A.view === v ? 'aria-current="page"' : ""}>${ic}${v === "money" && !can("money") ? "حسابي" : l}</a>`).join(""); const cur = nav.querySelector("[aria-current]"); if (cur) cur.scrollIntoView({ inline: "center", block: "nearest" }); }
+function renderTabs() { const nav = $("tabs"); const ok = TABS.filter(t => t[3]()); nav.hidden = false; const uc = N.unreadChat(); nav.innerHTML = ok.map(([v, l, ic]) => `<a href="#${v}" ${A.view === v ? 'aria-current="page"' : ""}>${ic}${v === "money" && !can("money") && !can("contrib") ? "حسابي" : l}${v === "chat" && uc && A.view !== "chat" ? `<i class="tb num">${uc}</i>` : ""}</a>`).join(""); const cur = nav.querySelector("[aria-current]"); if (cur) cur.scrollIntoView({ inline: "center", block: "nearest" }); }
 function renderWho() { const w = $("who"); if (!A.ME) { w.hidden = true; return; } w.hidden = false; w.innerHTML = `${avatar(A.ME)}<span>${esc((A.ME.name || "").split(" ")[0] || "ملفي")}</span>`; }
 export const avatar = (u, lg) => `<span class="av ${lg ? "lg" : ""}">${u && u.photo ? `<img src="${esc(u.photo)}" alt="">` : esc(((u && u.name) || "؟").trim().charAt(0))}</span>`;
 
 export function render() {
   if (!A.ready) return;
   calcYear(); $("yr").textContent = A.YEAR; A.BUILT = builtins(); A.P = plan();
-  renderTabs(); renderWho();
+  renderTabs(); renderWho(); N.renderBell(); N.renderCountdown();
   const tab = TABS.find(t => t[0] === A.view);
   if (!tab || !tab[3]()) { route(); return; }
   $("main").innerHTML = views[A.view]();
@@ -183,7 +216,7 @@ export function render() {
 }
 
 /* ================= auth & gate screens ================= */
-function gate(html) { A.ready = false; $("tabs").hidden = true; $("main").innerHTML = `<div class="auth">${html}</div>`; }
+function gate(html) { A.ready = false; $("tabs").hidden = true; N.renderBell(); N.renderCountdown(); $("main").innerHTML = `<div class="auth">${html}</div>`; }
 function authScreen(mode) {
   const joining = !!A.joinCode;
   gate(`<form class="pn" id="af"><h2 style="font-size:28px">${mode === "up" ? "حساب جديد" : "تسجيل الدخول"}</h2>

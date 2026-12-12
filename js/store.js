@@ -40,6 +40,7 @@ async function fireStore() {
     get: async p => { const s = await F.getDoc(ref(p)); return s.exists() ? s.data() : null; },
     set: (p, o, merge) => F.setDoc(ref(p), clean(o), merge ? { merge: true } : undefined),
     del: p => F.deleteDoc(ref(p)),
+    inc: (p, o) => { const conv = x => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, typeof v === "number" ? F.increment(v) : conv(v)])); return F.setDoc(ref(p), conv(o), { merge: true }); },
     batch: async ops => { const b = F.writeBatch(db); ops.forEach(([k, p, o]) => k === "del" ? b.delete(ref(p)) : b.set(ref(p), clean(o), k === "merge" ? { merge: true } : undefined)); await b.commit(); },
     join: async (inviteId, userDoc, uid) => F.runTransaction(db, async t => {
       const ir = ref("invites/" + inviteId); const s = await t.get(ir);
@@ -75,10 +76,11 @@ function demoStore() {
     signOut: async () => setU(null),
     reset: async () => {},
     watchDoc: (p, cb) => { const f = () => cb(data[p] ? JSON.parse(JSON.stringify(data[p])) : null); subs.add(f); f(); return () => subs.delete(f); },
-    watchCol: (name, o, cb) => { const f = () => { let m = colOf(name); if (o && o.where) { const [k, , v] = o.where; m = Object.fromEntries(Object.entries(m).filter(([, d]) => d[k] === v)); } cb(JSON.parse(JSON.stringify(m))); }; subs.add(f); f(); return () => subs.delete(f); },
+    watchCol: (name, o, cb) => { const f = () => { let m = colOf(name); if (o && o.where) { const [k, op, v] = o.where; m = Object.fromEntries(Object.entries(m).filter(([, d]) => op === "in" ? v.includes(d[k] ?? null) : d[k] === v)); } cb(JSON.parse(JSON.stringify(m))); }; subs.add(f); f(); return () => subs.delete(f); },
     get: async p => (data[p] ? JSON.parse(JSON.stringify(data[p])) : null),
     set: async (p, o, merge) => { data[p] = merge ? Object.assign({}, data[p] || {}, clean(o)) : clean(o); save(); fire(); },
     del: async p => { delete data[p]; save(); fire(); },
+    inc: async (p, o) => { const add = (t, x) => { for (const [k, v] of Object.entries(x)) { if (typeof v === "number") t[k] = (+t[k] || 0) + v; else add(t[k] = t[k] || {}, v); } }; data[p] = data[p] || {}; add(data[p], o); save(); fire(); },
     batch: async ops => { ops.forEach(([k, p, o]) => { if (k === "del") delete data[p]; else data[p] = k === "merge" ? Object.assign({}, data[p] || {}, clean(o)) : clean(o); }); save(); fire(); },
     join: async (inviteId, userDoc, uid) => {
       const i = data["invites/" + inviteId]; if (!i) throw new Error("no-invite");

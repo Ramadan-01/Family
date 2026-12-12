@@ -25,7 +25,7 @@ service cloud.firestore {
     }
     match /meta/settings {
       allow read: if member();
-      allow write: if can('edit') || can('dist') || can('money');
+      allow write: if can('edit') || can('dist') || can('money') || can('orders');
     }
     match /meta/history {
       allow read: if member();
@@ -73,9 +73,31 @@ service cloud.firestore {
       allow read: if can('prices') || can('plan') || can('reports');
       allow write: if can('edit');
     }
+    // الفلوس: كل واحد يشوف الحركات اللي هو طرف فيها بس. القايمة كلها لصاحب الموقع واللي معاه «مساهمات الشنط»
+    function party(d) { return d.get('owner', '') == request.auth.uid || d.get('to', '') == request.auth.uid || d.get('from', '') == request.auth.uid || d.get('by', '') == request.auth.uid || d.get('mem', '') == request.auth.uid; }
     match /money/{id} {
-      allow read: if can('money') || (signed() && resource.data.mem == request.auth.uid);
-      allow write: if can('money');
+      allow read: if can('contrib') || (member() && party(resource.data));
+      allow create: if can('money') || (member() && request.resource.data.by == request.auth.uid && party(request.resource.data) && request.resource.data.status in ['pending', 'ok'] && (request.resource.data.status == 'pending' || request.resource.data.conf == null));
+      allow update: if can('money') || (member() && resource.data.get('conf', '') == request.auth.uid && onlyKeys(['status', 'okAt']) && request.resource.data.status in ['ok', 'bad']);
+      allow delete: if isOwner() || (can('money') && resource.data.by == request.auth.uid);
+    }
+    match /meta/totals {
+      allow read, write: if member();
+    }
+    match /shares/{id} {
+      allow read: if member();
+      allow create: if member() && request.resource.data.by == request.auth.uid;
+      allow update: if member();
+      allow delete: if isOwner();
+    }
+    match /notes/{id} {
+      allow read: if member() && (resource.data.get('to', null) == null || resource.data.to == request.auth.uid || isOwner());
+      allow create: if member() && request.resource.data.by == request.auth.uid;
+      allow update: if member() && request.resource.data.by == request.auth.uid;
+      allow delete: if isOwner();
+    }
+    match /tokens/{uid} {
+      allow read, write: if signed() && request.auth.uid == uid;
     }
     match /orders/{id} {
       allow read: if can('orders') || can('plan') || (signed() && resource.data.mem == request.auth.uid);
@@ -84,7 +106,8 @@ service cloud.firestore {
     }
     match /chat/{id} {
       allow read: if can('chat');
-      allow create: if can('chat') && request.resource.data.uid == request.auth.uid;
+      allow create: if (can('chat') || (member() && request.resource.data.get('sys', false) == true)) && request.resource.data.uid == request.auth.uid;
+      allow update: if member() && request.resource.data.uid == request.auth.uid && request.resource.data.get('sys', false) == true;
       allow delete: if isOwner();
     }
     match /songs/{id} {

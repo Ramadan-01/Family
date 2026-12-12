@@ -1,7 +1,9 @@
-import { A, ST, $, esc, fm, f1, f2, pct, toN, uid, ago, dateStr, waLink, waNum, toast, armBtn, stp, ICON, QN, UNITS, uf, PERMS, ALLP, DEF_GROUPS, BRANDS, nm, can, isOwner, cats, catOf, qty, wOf, baseLbl, sizeLbl, perBase, unitP, Q, yQuotes, qOf, chosen, lastKg, shrink, persons, pname, yOrders, orderVal, yMoney, plan, acct, holder, saveSet, changed, put, del, render, schedule, prevYear, mergeHist, calcYear, avatar, signOut, SITE, defSet } from "./app.js";
+import { A, ST, $, esc, fm, f1, f2, pct, toN, uid, ago, dateStr, waLink, waNum, toast, armBtn, stp, ICON, QN, UNITS, uf, PERMS, ALLP, DEF_GROUPS, BRANDS, nm, can, isOwner, cats, catOf, qty, wOf, baseLbl, sizeLbl, perBase, unitP, Q, yQuotes, qOf, chosen, lastKg, shrink, persons, pname, yOrders, orderVal, yMoney, plan, acct, holder, normM, okM, custody, totals, canAllMoney, pendingForMe, myShareVal, saveSet, changed, put, del, render, schedule, prevYear, mergeHist, calcYear, avatar, signOut, SITE, defSet } from "./app.js";
 import { exportExcel, exportPDF, buildReport } from "./reports.js";
 import { GUIDE, ABOUT, TIPS } from "./guide.js";
 import * as D from "./drive.js";
+import * as N from "./notify.js";
+import * as PUSH from "./push.js";
 
 export const views = {};
 const ACT = {}, CHG = {}, INP = {};
@@ -16,7 +18,8 @@ const sec = (k, title, sm, body, def) => `<details class="sec" data-k="${esc(k)}
 const buyers = () => Object.values(persons()).filter(p => p.buyer);
 
 /* ======================= SURVEY ======================= */
-let filt = "";
+let filt = ""; let fsel = new Set(); try { fsel = new Set(JSON.parse(localStorage.getItem("rb-fsel") || "[]")); } catch (e) {}
+const saveF = () => { try { localStorage.setItem("rb-fsel", JSON.stringify([...fsel])); } catch (e) {} };
 function qCard(q, c) {
   const ly = lastKg(c); const d = ly && !q.builtin ? (perBase(q) - ly) / ly * 100 : null; const sh = shrink(q); const ch = chosen(c) === q; const sp = (A.SET.split[c.key] || []).some(s => s.qid === q.id);
   return `<button class="qc ${ch ? "ch" : ""}" data-act="editQ" data-id="${esc(q.id)}" ${q.builtin || !can("edit") ? "disabled" : ""}><div class="qt"><b>${esc(q.brand || c.name)}</b><span class="num" style="font:600 18px 'Readex Pro'">${fm(q.p)} ج</span></div>
@@ -27,13 +30,15 @@ function recs(c, qs) { const base = A.P.N, ch = chosen(c); const r = qs.map(q =>
 views.survey = () => {
   const cs = cats(), ed = can("edit");
   return `<div class="wrap pg"><div class="two"><div class="pn big"><span>بالاختيارات الحالية، الفلوس تعمل</span><div><b class="num">${fm(A.P.N)}</b> <span>شنطة</span></div><p class="sub">${fm(A.P.M)} ج للشنط · ${yQuotes().length} سعر متسجل لـ ${A.YEAR} · الشنطة بـ ${fm(A.P.per)} ج</p>${ed ? `<button class="btn g full" data-act="newQ" style="margin-top:14px;font-size:18px;min-height:58px">+ سجّل سعر جديد</button>` : ""}</div>
-  <div><h2>أسعار السوق</h2><p class="sub">افتح أي صنف تشوف أنواعه وترشيحاته${ed ? "، ودوس على أي سعر تعدّله" : ""}.</p><div class="chips row" style="margin-top:12px"><button class="chip" data-act="filt" data-f="" aria-pressed="${!filt}">الكل</button>${cs.map(c => { const n = yQuotes().filter(q => q.cat === c.key).length; return `<button class="chip" data-act="filt" data-f="${esc(c.key)}" aria-pressed="${filt === c.key}">${esc(c.name)}${n ? ` <b class="num">${n}</b>` : ""}</button>`; }).join("")}</div></div></div>
-  ${cs.filter(c => !filt || c.key === filt).map(c => { const qs = qOf(c).sort((a, b) => (b.at || 0) - (a.at || 0)), ch = chosen(c); return sec("s-" + c.key, esc(c.name), `${qs.length} نوع${ch ? ` · المختار ${esc(ch.brand || "")} ${f1(perBase(ch))} ج/${baseLbl(ch)}` : ""}`, (qs.length > 1 ? recs(c, qs) : "") + qs.map(q => qCard(q, c)).join("") + (ed ? `<button class="btn s sm" data-act="newQ" data-cat="${esc(c.key)}">+ نوع أو سعر تاني لـ${esc(c.name)}</button>` : ""), filt === c.key); }).join("")}
+  <div><h2>أسعار السوق</h2><p class="sub">افتح أي صنف تشوف أنواعه وترشيحاته${ed ? "، ودوس على أي سعر تعدّله" : ""}.</p><div class="row" style="margin-top:12px;gap:8px"><button class="btn s sm" data-act="fAll">حدد الكل</button><button class="btn s sm" data-act="fNone">الغي الكل</button><span class="sub" style="margin:0;font-size:13px">${fsel.size ? `مختار ${fsel.size}` : "دوس على الأصناف اللي عايز تشوفها"}</span></div><div class="chips fs" style="margin-top:8px">${cs.map(c => { const n = yQuotes().filter(q => q.cat === c.key).length; return `<button class="chip" data-act="fTog" data-f="${esc(c.key)}" aria-pressed="${fsel.has(c.key)}">${esc(c.name)}${n ? ` <b class="num">${n}</b>` : ""}</button>`; }).join("")}</div></div></div>
+  ${cs.filter(c => !fsel.size || fsel.has(c.key)).map(c => { const qs = qOf(c).sort((a, b) => (b.at || 0) - (a.at || 0)), ch = chosen(c); return sec("s-" + c.key, esc(c.name), `${qs.length} نوع${ch ? ` · المختار ${esc(ch.brand || "")} ${f1(perBase(ch))} ج/${baseLbl(ch)}` : ""}`, (qs.length > 1 ? recs(c, qs) : "") + qs.map(q => qCard(q, c)).join("") + (ed ? `<button class="btn s sm" data-act="newQ" data-cat="${esc(c.key)}">+ نوع أو سعر تاني لـ${esc(c.name)}</button>` : ""), fsel.has(c.key)); }).join("")}
   ${ed ? `<div class="pn row" id="ncBox"><input class="in sp" id="ncN" placeholder="صنف جديد مش في القائمة"><input class="in" id="ncQ" value="1" inputmode="numeric" style="width:5em" aria-label="العدد في الشنطة"><button class="btn s sm" data-act="addCat">إضافة صنف</button></div>` : ""}</div>`;
 };
-ACT.filt = b => { filt = b.dataset.f; render(); };
+ACT.fTog = b => { const k = b.dataset.f; fsel.has(k) ? fsel.delete(k) : fsel.add(k); saveF(); render(); };
+ACT.fAll = () => { fsel = new Set(cats().map(c => c.key)); saveF(); render(); };
+ACT.fNone = () => { fsel = new Set(); saveF(); render(); };
 ACT.addCat = () => { const n = $("ncN").value.trim(); if (!n) return; const key = "x-" + n; if (!catOf(key)) A.SET.extra = [...(A.SET.extra || []), { key, name: n, q: toN($("ncQ").value) || 1 }]; changed(); openForm({ cat: key }); };
-ACT.newQ = b => openForm({ cat: b.dataset.cat || filt || "" });
+ACT.newQ = b => openForm({ cat: b.dataset.cat || (fsel.size === 1 ? [...fsel][0] : "") });
 ACT.editQ = b => { const q = ST.quotes[b.dataset.id]; if (q) openForm(Object.assign({}, q), true); };
 
 /* ======================= ENTRY FORM ======================= */
@@ -145,7 +150,7 @@ ACT.opt = () => { const minQ = +$("oQ").value, crit = $("oC").value, before = A.
 const COL = ["#f5c451", "#e04a57", "#7fb2ff", "#59d3a2", "#c79bff", "#ff9f6b"];
 views.plan = () => {
   const P = A.P, S = A.SET, m = S.mode === "money", ed = can("edit");
-  const coll = yMoney().filter(x => x.kind === "شنط").reduce((a, x) => a + x.amt, 0);
+  const coll = totals().bags;
   const parts = P.rows.filter(r => r.role !== "pers").map(r => ({ n: r.c.name, v: r.bagCost })).sort((a, b) => b.v - a.v), top = parts.slice(0, 5), rest = parts.slice(5).reduce((a, r) => a + r.v, 0) + (+S.fixed || 0), base = Math.max(P.M, P.bags) || 1;
   const cart = P.rows.reduce((a, r) => a + r.ct, 0), pal = P.rows.reduce((a, r) => a + (r.pal || 0), 0); const nb = cats().filter(c => chosen(c)?.builtin).length;
   const bys = buyers(); const lo = l => ['<option value="">—</option>', ...S.locs.map(x => `<option ${x === l ? "selected" : ""}>${esc(x)}</option>`)].join(""); const po = p => ['<option value="">مين دفع؟</option>', ...bys.map(b => `<option value="${esc(b.id)}" ${b.id === p ? "selected" : ""}>${esc(b.name)}</option>`)].join("");
@@ -187,43 +192,172 @@ ACT.copyWa = async b => { try { await navigator.clipboard.writeText($("wa").text
 
 /* ======================= ORDERS ======================= */
 let oTab = "mine";
+const qLabel = q => `${catOf(q.cat)?.name || nm(q.cat)} ${q.brand || ""}`.trim();
+function closeCtl() {
+  const o = N.oc(), open = N.ordersOpen();
+  if (!N.canClose()) return open ? "" : `<div class="note">الطلبات مقفولة دلوقتي.</div>`;
+  return `<div class="pn" style="display:grid;gap:10px"><div class="row"><h3 class="sp">قفل الطلبات</h3>${open ? (o.until ? '<span class="st st1">العدّاد شغال</span>' : '<span class="st st2">مفتوحة</span>') : '<span class="st st3">مقفولة</span>'}</div>
+  ${open ? `<p class="sub" style="margin:0">اختار الوقت الباقي، والعدّاد هيظهر للكل فوق. لما يخلص الطلبات تتقفل، وأي كرتونة مشاركة ماكملتش تتلغي.</p><div class="chips">${[[30, "نص ساعة"], [60, "ساعة"], [120, "ساعتين"], [180, "3 ساعات"], [240, "4 ساعات"]].map(([m, l]) => `<button class="chip" data-act="ocStart" data-m="${m}">${l}</button>`).join("")}</div><button class="btn r" data-act="ocNow">اقفل الطلبات دلوقتي</button>` : `<button class="btn s" data-act="ocOpen">افتح الطلبات تاني</button>`}</div>`;
+}
+function shareCard(s) {
+  const q = Q(s.qid); if (!q) return ""; const f = N.filled(s), rem = Math.max(0, s.k - f), me = A.AUTH.uid, mine = s.parts && s.parts[me];
+  const parts = Object.values(s.parts || {});
+  return `<div class="sh"><div class="row"><b class="sp">${esc(s.label)}</b><span class="st ${s.status === "done" ? "st2" : s.status === "cancelled" ? "st3" : "st1"}">${s.status === "done" ? "كملت" : s.status === "cancelled" ? "اتلغت" : "ناقص " + fm(rem)}</span></div>
+  <div class="shbar">${parts.map(p => `<i style="width:${p.n / s.k * 100}%"></i>`).join("")}</div>
+  <span class="sub" style="margin:0;font-size:14px">الكرتونة ${fm(s.k)} · ${parts.map(p => `${esc(p.name)} ${fm(p.n)}`).join("، ")} · الوحدة ${f2(unitP(q))} ج</span>
+  ${s.status === "open" && N.ordersOpen() ? (mine ? `<div class="row"><span class="sub" style="margin:0">إنت داخل بـ ${fm(mine.n)}</span><span class="sp"></span><button class="chip sm" data-act="shLeave" data-id="${esc(s.id)}">اطلع منها</button></div>` : `<div class="row">${stp("sj-" + s.id, rem, 1, `data-max="${rem}" style="width:4em"`)}<button class="btn g sm" data-act="shJoin" data-id="${esc(s.id)}">أدخل معاهم</button></div>`) : ""}</div>`;
+}
 views.orders = () => {
-  const all = can("orders"); if (!all) oTab = "mine"; const uidMe = A.AUTH.uid;
+  const all = can("orders"); if (!all) oTab = "mine"; const me = A.AUTH.uid, open = N.ordersOpen();
   const tabs = all ? `<div class="chips"><button class="chip" data-act="oTab" data-v="mine" aria-pressed="${oTab === "mine"}">طلبي</button><button class="chip" data-act="oTab" data-v="all" aria-pressed="${oTab === "all"}">كل الطلبات</button></div>` : "";
-  const head = `<div><h2>${oTab === "all" ? "طلبات العيلة" : "مشترياتي"}</h2><p class="sub">اختار اللي عايزه من الأسعار المتسجلة، شوف قيمته، ووافق. الطلبات الموافق عليها بتتضاف على طلبية الشراء.</p></div>`;
-  if (oTab === "all") { const os = yOrders(); return `<div class="wrap pg">${head}${tabs}${os.length ? os.map(o => `<div class="pn" style="display:grid;gap:6px"><div class="row"><b style="font:600 18px 'Readex Pro'">${esc(pname(o.mem))}</b><span class="sp"></span><span class="st st${o.status || 0}">${["مسودة", "موافق", "اتنفذ"][o.status || 0]}</span></div><div class="num gold" style="font:600 22px 'Readex Pro'">${fm(orderVal(o))} ج</div><p class="sub" style="margin:0">${Object.entries(o.items || {}).filter(([, n]) => n > 0).map(([qid, n]) => { const q = Q(qid); return q ? `${esc(catOf(q.cat)?.name || "")} ${esc(q.brand)} ${fm(n)}` : ""; }).join("، ") || "فاضي"}</p>${o.status === 1 && can("edit") ? `<button class="btn s sm" data-act="oExe" data-id="${esc(o.id)}">علّم إنه اتنفذ</button>` : ""}</div>`).join("") : '<div class="pn lock">لسه محدش عمل طلب.</div>'}</div>`; }
-  const oid = A.YEAR + "_" + uidMe; const o = ST.orders[oid] || { id: oid, mem: uidMe, yr: A.YEAR, items: {}, status: 0 };
+  const head = `<div><h2>${oTab === "all" ? "طلبات العيلة" : "مشترياتي"}</h2><p class="sub">اختار اللي عايزه، شوف قيمته، ووافق. لو طلبت أقل من كرتونة، تقدر تكمّلها أو تشارك حد فيها.</p></div>`;
+  const sh = N.yShares(), openS = sh.filter(s => s.status === "open"), myS = sh.filter(s => s.parts && s.parts[me] && s.status !== "open");
+  const shareSec = (openS.length ? sec("o-sh", "كراتين محتاجة حد يشارك", `${openS.length}`, openS.map(shareCard).join(""), true) : "") + (myS.length ? sec("o-mysh", "مشاركاتي", `${myS.length}`, myS.map(shareCard).join("")) : "");
+  if (oTab === "all") { const os = yOrders(); return `<div class="wrap pg">${head}${tabs}${closeCtl()}${shareSec}${os.length ? os.map(o => `<div class="pn" style="display:grid;gap:6px"><div class="row"><b style="font:600 18px 'Readex Pro'">${esc(pname(o.mem))}</b><span class="sp"></span><span class="st st${o.status || 0}">${["مسودة", "موافق", "اتنفذ"][o.status || 0]}</span></div><div class="num gold" style="font:600 22px 'Readex Pro'">${fm(orderVal(o))} ج</div><p class="sub" style="margin:0">${Object.entries(o.items || {}).filter(([, n]) => n > 0).map(([qid, n]) => { const q = Q(qid); return q ? `${esc(qLabel(q))} ${fm(n)}` : ""; }).join("، ") || "فاضي"}</p>${o.status === 1 && can("edit") ? `<button class="btn s sm" data-act="oExe" data-id="${esc(o.id)}">علّم إنه اتنفذ</button>` : ""}</div>`).join("") : '<div class="pn lock">لسه محدش عمل طلب.</div>'}</div>`; }
+  const oid = A.YEAR + "_" + me; const o = ST.orders[oid] || { id: oid, mem: me, yr: A.YEAR, items: {}, status: 0 };
   const groups = cats().map(c => ({ c, qs: qOf(c).filter(q => !q.builtin || !yQuotes().some(x => x.cat === c.key)) })).filter(x => x.qs.length);
   if (!can("prices") && !can("plan") && !can("reports")) return `<div class="wrap pg">${head}<div class="pn lock">الأسعار لسه مش ظاهرة ليك. لما تتفتح هتقدر تختار مشترياتك من هنا.</div></div>`;
-  return `<div class="wrap pg">${head}${tabs}${o.status >= 1 ? `<div class="note">طلبك ${o.status === 2 ? "اتنفذ" : "متوافق عليه"}. لو عدّلت فيه هيرجع مسودة لحد ما توافق تاني.</div>` : ""}
-  ${groups.map(({ c, qs }) => sec("o-" + c.key, esc(c.name), `${qs.length} نوع`, qs.map(q => `<div class="or"><div><b>${esc(q.brand || c.name)}</b> <span class="sub" style="font-size:13px">${esc(q.vendor || "")} · ${esc(sizeLbl(q))}</span><div class="sub" style="font-size:13px;margin:0">الوحدة <b class="num">${f2(unitP(q))}</b> ج · الكرتونة ${esc(q.k)} بـ ${fm(q.p)} ج${q.builtin ? " · سعر السنة اللي فاتت" : ""}</div></div>${stp("or-" + q.id, o.items[q.id] || "", 1, `data-inp="oq" data-id="${esc(q.id)}" placeholder="0"`)}</div>`).join(""), qs.some(q => o.items[q.id] > 0))).join("")}
-  <div class="tot"><span>طلبك: <span class="num" id="oT">${fm(orderVal(o))}</span> ج</span><button class="btn" data-act="oOk" id="oOk" ${o.status >= 1 || orderVal(o) <= 0 ? "disabled" : ""}>${o.status >= 1 ? "متوافق عليه ✓" : "موافق، نفّذ"}</button></div></div>`;
+  const dis = open ? "" : "disabled"; const sv = myShareVal(me);
+  return `<div class="wrap pg">${head}${tabs}${closeCtl()}${!open && !N.canClose() ? "" : ""}${o.status >= 1 ? `<div class="note">طلبك ${o.status === 2 ? "اتنفذ" : "متوافق عليه"}. لو عدّلت فيه هيرجع مسودة لحد ما توافق تاني.</div>` : ""}${shareSec}
+  ${groups.map(({ c, qs }) => sec("o-" + c.key, esc(c.name), `${qs.length} نوع`, qs.map(q => `<div class="or"><div><b>${esc(q.brand || c.name)}</b> <span class="sub" style="font-size:13px">${esc(q.vendor || "")} · ${esc(sizeLbl(q))}</span><div class="sub" style="font-size:13px;margin:0">الوحدة <b class="num">${f2(unitP(q))}</b> ج · الكرتونة ${esc(q.k)} بـ ${fm(q.p)} ج${q.builtin ? " · سعر السنة اللي فاتت" : ""}</div></div>${stp("or-" + q.id, o.items[q.id] || "", 1, `data-inp="oq" data-id="${esc(q.id)}" placeholder="0" ${dis}`)}</div>`).join(""), qs.some(q => o.items[q.id] > 0))).join("")}
+  <div class="tot"><span>طلبك: <span class="num" id="oT">${fm(orderVal(o))}</span> ج${sv ? ` + مشاركات ${fm(sv)} ج` : ""}</span><button class="btn" data-act="oOk" id="oOk" ${o.status >= 1 || orderVal(o) <= 0 || !open ? "disabled" : ""}>${!open ? "الطلبات مقفولة" : o.status >= 1 ? "متوافق عليه ✓" : "موافق، نفّذ"}</button></div></div>`;
 };
 ACT.oTab = b => { oTab = b.dataset.v; render(); };
+ACT.ocStart = b => N.startCountdown(+b.dataset.m);
+ACT.ocNow = b => armBtn(b, () => N.closeNow(), "متأكد؟ دوس تاني تقفل");
+ACT.ocOpen = () => N.reopen();
 let oTm = null;
-INP.oq = b => { const me = A.AUTH.uid, oid = A.YEAR + "_" + me; const o = Object.assign({ id: oid, mem: me, yr: A.YEAR, items: {}, status: 0 }, ST.orders[oid]); o.items = Object.assign({}, o.items, { [b.dataset.id]: Math.max(0, toN(b.value) || 0) }); o.status = 0; o.at = Date.now(); o.name = A.ME?.name || ""; ST.orders[oid] = o; $("oT").textContent = fm(orderVal(o)); const k = $("oOk"); k.disabled = orderVal(o) <= 0; k.textContent = "موافق، نفّذ"; clearTimeout(oTm); oTm = setTimeout(() => put("orders", o), 700); };
-ACT.oOk = () => { const oid = A.YEAR + "_" + A.AUTH.uid; clearTimeout(oTm); const o = Object.assign({}, ST.orders[oid], { status: 1, at: Date.now() }); put("orders", o); render(); toast("طلبك اتسجل واتضاف على الطلبية"); };
+INP.oq = b => { if (!N.ordersOpen()) return; const me = A.AUTH.uid, oid = A.YEAR + "_" + me; const o = Object.assign({ id: oid, mem: me, yr: A.YEAR, items: {}, status: 0 }, ST.orders[oid]); o.items = Object.assign({}, o.items, { [b.dataset.id]: Math.max(0, toN(b.value) || 0) }); o.status = 0; o.at = Date.now(); o.name = A.ME?.name || ""; ST.orders[oid] = o; $("oT").textContent = fm(orderVal(o)); const k = $("oOk"); k.disabled = orderVal(o) <= 0; k.textContent = "موافق، نفّذ"; clearTimeout(oTm); oTm = setTimeout(() => put("orders", o), 700); };
+// الموافقة: لو في صنف مش مكمّل كرتونة، نسأل الأول
+ACT.oOk = () => {
+  if (!N.ordersOpen()) return; const me = A.AUTH.uid, oid = A.YEAR + "_" + me; clearTimeout(oTm); const o = Object.assign({}, ST.orders[oid]);
+  const rems = Object.entries(o.items || {}).map(([qid, n]) => ({ q: Q(qid), n })).filter(x => x.q && x.n > 0 && x.n % x.q.k !== 0);
+  if (!rems.length) { approve(o); return; }
+  const openS = N.yShares().filter(s => s.status === "open");
+  const el = document.createElement("div"); el.id = "gmod"; el.className = "gmod";
+  el.innerHTML = `<div class="gbox"><div class="ghd"><h3>في أصناف مش مكمّلة كرتونة</h3><button class="x" data-act="gClose" aria-label="قفل">×</button></div><p class="sub" style="margin:0">بنشتري بالكرتونة، فاختار لكل صنف:</p>
+  ${rems.map(({ q, n }, i) => { const k = q.k, rem = n % k, full = n - rem, need = k - rem; const js = openS.filter(s => s.qid === q.id && s.k - N.filled(s) >= rem && !(s.parts && s.parts[me]));
+    return `<div class="sh"><b>${esc(qLabel(q))}</b><span class="sub" style="margin:0">طلبت ${fm(n)}، والكرتونة فيها ${fm(k)}.${full ? ` منهم ${fm(full)} كراتين كاملة.` : ""}</span>
+    <label class="tg"><input type="radio" name="rm${i}" value="full" checked> كمّلها لـ ${fm(full + k)} (كرتونة كاملة)</label>
+    ${js.map(s => `<label class="tg"><input type="radio" name="rm${i}" value="join:${esc(s.id)}"> ادخل مع ${esc(Object.values(s.parts).map(p => p.name).join(" و"))} (ناقصهم ${fm(s.k - N.filled(s))})</label>`).join("")}
+    <label class="tg"><input type="radio" name="rm${i}" value="new"> اطلب حد يشاركني (ناقص ${fm(need)})</label>
+    <label class="tg"><input type="radio" name="rm${i}" value="drop"> شيل الـ ${fm(rem)} الزيادة${full ? ` وخليها ${fm(full)}` : ""}</label></div>`; }).join("")}
+  <button class="btn g" data-act="remApply">تمام، وافق على طلبي</button></div>`;
+  el.addEventListener("click", e => { if (e.target === el) ACT.gClose(); }); document.body.appendChild(el); document.body.style.overflow = "hidden";
+  ACT.remApply = async () => {
+    for (let i = 0; i < rems.length; i++) { const { q, n } = rems[i], k = q.k, rem = n % k, full = n - rem; const v = (el.querySelector(`input[name=rm${i}]:checked`) || {}).value || "full";
+      if (v === "full") o.items[q.id] = full + k;
+      else if (v === "drop") { if (full) o.items[q.id] = full; else delete o.items[q.id]; }
+      else { if (full) o.items[q.id] = full; else delete o.items[q.id];
+        if (v === "new") await newShare(q, rem); else await joinShare(ST.shares[v.slice(5)], rem); } }
+    ACT.gClose(); approve(o);
+  };
+};
+async function approve(o) { o.status = 1; o.at = Date.now(); o.name = A.ME?.name || ""; await put("orders", o); render(); toast(Object.keys(o.items || {}).length ? "طلبك اتسجل واتضاف على الطلبية" : "مشاركاتك اتسجلت"); }
+async function newShare(q, n) { const me = A.AUTH.uid, name = A.ME?.name || ""; const s = { id: uid("sh"), yr: A.YEAR, qid: q.id, k: q.k, label: qLabel(q), parts: { [me]: { n, name } }, by: me, byName: name, status: "open", at: Date.now() }; await put("shares", s); N.sys(`${name} عايز يشارك في كرتونة ${s.label}: معاه ${fm(n)} من ${fm(q.k)}، ناقص ${fm(q.k - n)}. مين يدخل معاه؟`, { link: "orders" }); }
+async function joinShare(s, n) {
+  if (!s || s.status !== "open") { toast("الكرتونة دي اتقفلت"); return; } const me = A.AUTH.uid, name = A.ME?.name || ""; const left = s.k - N.filled(s); n = Math.min(n, left); if (n <= 0) return;
+  const parts = Object.assign({}, s.parts, { [me]: { n, name } }); const done = Object.values(parts).reduce((a, p) => a + p.n, 0) >= s.k;
+  const ns = Object.assign({}, s, { parts, status: done ? "done" : "open", endAt: done ? Date.now() : null }); await put("shares", ns);
+  if (done) N.sys(`كرتونة ${s.label} كملت: ${Object.values(parts).map(p => `${p.name} ${fm(p.n)}`).join("، ")}.`, { link: "orders", id: "d-" + s.id });
+  else N.sys(`${name} دخل في كرتونة ${s.label} بـ ${fm(n)}، فاضل ${fm(s.k - N.filled(ns))}.`, { link: "orders" });
+}
+ACT.shJoin = b => { const s = ST.shares[b.dataset.id]; const i = $("sj-" + s.id); const n = Math.max(1, Math.round(toN(i.value) || 0)); joinShare(s, n).then(render); };
+ACT.shLeave = b => armBtn(b, async () => { const s = ST.shares[b.dataset.id], me = A.AUTH.uid; const parts = Object.assign({}, s.parts); delete parts[me];
+  if (!Object.keys(parts).length) await put("shares", Object.assign({}, s, { parts, status: "cancelled", endAt: Date.now() }));
+  else await put("shares", Object.assign({}, s, { parts }));
+  N.sys(`${A.ME?.name || ""} طلع من كرتونة ${s.label}.`, { link: "orders" }); render(); });
 ACT.oExe = b => { put("orders", Object.assign({}, ST.orders[b.dataset.id], { status: 2 })); render(); };
 
 /* ======================= MONEY ======================= */
-function acctHTML(pid, full) { const a = acct(pid), p = persons()[pid] || {}; const n = p.wa || p.phone;
-  return `<div class="strip"><div><small>شارك في الشنط</small><b class="num gold">${fm(a.bags)} ج</b><div class="sub" style="font-size:13px">${a.share.toFixed(1)}% من الإجمالي</div></div><div><small>دفع لمشترياته</small><b class="num">${fm(a.pers)} ج</b></div><div><small>قيمة طلبه</small><b class="num">${fm(a.ov)} ج</b></div><div><small>${a.bal >= 0 ? "ليه" : "عليه"}</small><b class="num ${a.bal >= 0 ? "" : "up"}">${fm(Math.abs(a.bal))} ج</b></div><div><small>كاش</small><b class="num">${fm(a.cash)} ج</b></div><div><small>تحويل</small><b class="num">${fm(a.tr)} ج</b></div></div>
-  ${can("money") && n && pid !== A.AUTH.uid ? `<a class="btn w" target="_blank" rel="noopener" href="${esc(waLink(n, a.bal < 0 ? `أهلًا ${p.name}، طلبك في شنط رمضان بـ ${fm(a.ov)} ج، ودفعت ${fm(a.pers)} ج، فاضل ${fm(-a.bal)} ج. شكرًا ليك.` : `أهلًا ${p.name}، شكرًا على مشاركتك في شنط رمضان ${A.YEAR} بـ ${fm(a.bags)} ج.`))}">${ICON.wa} ابعتله حسابه واتساب</a>` : ""}
-  ${sec("acc-" + pid, "الحركات", String(a.ms.length), a.ms.sort((x, y) => y.at - x.at).map(m => `<div class="me"><span>${esc(m.kind === "شنط" ? "للشنط" : m.kind === "شخصي" ? "لمشترياته" : "مصروف")} · ${esc(m.how)}${m.holder ? ` · مع ${esc(pname(m.holder))}` : ""}${m.note ? ` · ${esc(m.note)}` : ""}</span><b class="num">${fm(m.amt)} ج</b><small>${esc(ago(m.at))}</small></div>`).join("") || '<p class="sub">مفيش حركات لسه.</p>', full)}`; }
-let acctFor = null;
+const TYP = { pay: "دفع", hand: "تسليم", ret: "رجوع", exp: "مصروف" };
+const amtOf = m => m.type === "pay" ? (+m.bags || 0) + (+m.pers || 0) : (+m.amt || 0);
+const ctLbl = m => `${m.cash ? `كاش ${fm(m.cash)}` : ""}${m.cash && m.tr ? " + " : ""}${m.tr ? `تحويل ${fm(m.tr)}` : ""}`;
+function mvText(m) {
+  const P = id => esc(pname(id));
+  if (m.type === "pay") return `<b>${P(m.owner)}</b> دفع ${fm(amtOf(m))} ج${m.to && m.to !== m.owner ? ` لـ <b>${P(m.to)}</b>` : ""}: ${m.bags ? `للشنط ${fm(m.bags)}` : ""}${m.bags && m.pers ? "، " : ""}${m.pers ? `لطلبه ${fm(m.pers)}` : ""}`;
+  if (m.type === "hand") return `<b>${P(m.from)}</b> سلّم <b>${P(m.to)}</b> ${fm(m.amt)} ج من فلوس <b>${P(m.owner)}</b>`;
+  if (m.type === "ret") return `<b>${P(m.from)}</b> رجّع ${fm(m.amt)} ج لـ <b>${P(m.owner)}</b> (${m.of === "bags" ? "من مساهمة الشنط" : "من فلوس طلبه"})`;
+  return `<b>${P(m.from)}</b> صرف ${fm(m.amt)} ج${m.note ? "" : " مصاريف"}`;
+}
+const mvRow = (m, del) => `<div class="mv"><span>${mvText(m)}${m.note ? ` · ${esc(m.note)}` : ""}<br><small>${esc(ctLbl(m))} · ${esc(ago(m.at))}${m.status === "pending" ? ` · <span class="gold">مستني تأكيد ${esc(pname(m.conf))}</span>` : m.status === "bad" ? ' · <span class="up">اتقال عليها مش مظبوطة</span>' : ""}</small></span>${del ? `<button class="chip sm" data-act="delMoney" data-id="${esc(m.id)}">احذف</button>` : "<span></span>"}</div>`;
+function yearsTable(pid) {
+  const ys = [...new Set(Object.values(ST.money).map(normM).filter(m => m.type === "pay" && m.owner === pid && okM(m)).map(m => m.yr || A.YEAR))].filter(y => y >= 2027).sort();
+  if (!ys.length) return '<p class="sub" style="margin:0">لسه مفيش مساهمات متسجلة.</p>';
+  return `<div class="scroll"><table><thead><tr><th>السنة</th><th>ساهمت في الشنط</th><th>نسبتك</th><th>دفعت لطلبك</th></tr></thead><tbody>${ys.map(y => { const a = acct(pid, y); return `<tr><td class="num">${y}</td><td class="n num">${fm(a.bags)} ج</td><td class="n num">${a.share ? a.share.toFixed(1) + "%" : "—"}</td><td class="n num">${fm(a.pers)} ج</td></tr>`; }).join("")}</tbody></table></div>`;
+}
+function acctHTML(pid, self) {
+  const a = acct(pid), p = persons()[pid] || {}; const n = p.wa || p.phone; const others = Object.entries(a.cu.by).filter(([o]) => o !== pid);
+  return `<div class="row">${a.closed && (a.bags || a.pers || a.ov) ? '<span class="ok-badge">✓ الحساب مقفول</span>' : ""}</div>
+  <div class="strip"><div><small>${self ? "ساهمت" : "ساهم"} في الشنط ${A.YEAR}</small><b class="num gold">${fm(a.bags)} ج</b><div class="sub" style="font-size:13px">${a.share ? a.share.toFixed(1) + "% من الإجمالي" : ""}</div></div><div><small>${self ? "دفعت" : "دفع"} للطلب</small><b class="num">${fm(a.pers)} ج</b></div><div><small>قيمة الطلب والمشاركات</small><b class="num">${fm(a.ov)} ج</b></div><div><small>${a.bal >= 0 ? (self ? "ليك" : "ليه") : (self ? "عليك" : "عليه")}</small><b class="num ${a.bal >= 0 ? "" : "up"}">${fm(Math.abs(a.bal))} ج</b></div><div><small>كاش</small><b class="num">${fm(a.cash)} ج</b></div><div><small>تحويل</small><b class="num">${fm(a.tr)} ج</b></div></div>
+  ${others.length ? sec("am-" + pid, self ? "أمانات معاك" : "أمانات معاه", "فلوس ناس تانيين لسه ماتسلمتش", others.map(([o, v]) => `<div class="mv"><span>فلوس <b>${esc(pname(o))}</b>: <b class="num ${v > 0 ? "gold" : "up"}">${fm(v)} ج</b></span>${self && v > 0 ? `<span class="row" style="gap:6px"><button class="chip sm" data-act="mPre" data-t="hand" data-o="${esc(o)}" data-v="${v}">سلّمتها</button><button class="chip sm" data-act="mPre" data-t="ret" data-o="${esc(o)}" data-v="${v}">رجّعتها لصاحبها</button></span>` : "<span></span>"}</div>`).join(""), true) : ""}
+  ${!self && can("contrib") && n ? `<a class="btn w" target="_blank" rel="noopener" href="${esc(waLink(n, a.bal < 0 ? `أهلًا ${p.name}، طلبك في شنط رمضان بـ ${fm(a.ov)} ج، ودفعت ${fm(a.pers)} ج، فاضل ${fm(-a.bal)} ج. شكرًا ليك.` : `أهلًا ${p.name}، شكرًا على مشاركتك في شنط رمضان ${A.YEAR} بـ ${fm(a.bags)} ج.`))}">${ICON.wa} ابعتله حسابه واتساب</a>` : ""}
+  ${sec("ay-" + pid, "مساهماتك كل سنة", "", yearsTable(pid))}
+  ${sec("mv-" + pid, "الحركات", String(a.ms.length), a.ms.sort((x, y) => y.at - x.at).map(m => mvRow(m)).join("") || '<p class="sub">مفيش حركات لسه.</p>')}`;
+}
+let acctFor = null, mType = "pay", mPre = {};
+function moneyForm() {
+  const me = A.AUTH.uid, mm = can("money"); const ps = Object.values(persons()).filter(p => p.active !== false).sort((a, b) => a.name.localeCompare(b.name, "ar"));
+  const opt = (sel, list) => (list || ps).map(p => `<option value="${esc(p.id)}" ${p.id === sel ? "selected" : ""}>${esc(p.name)}</option>`).join("");
+  const bys = ps.filter(p => p.buyer); const t = mType;
+  const myCu = custody(me).by; const ownersHeld = Object.keys(myCu).filter(o => myCu[o] > 0).map(o => persons()[o] || { id: o, name: pname(o) });
+  const ct = `<div class="split2"><label class="lbl">كاش<input class="in" id="fC" inputmode="numeric" value="${esc(mPre.cash ?? "")}" placeholder="0" data-inp="mct"></label><label class="lbl">تحويل<input class="in" id="fT" inputmode="numeric" value="${esc(mPre.tr ?? "")}" placeholder="0" data-inp="mct"></label></div><p class="sub" id="fSum" style="margin:0"></p>`;
+  let f = "";
+  if (t === "pay") f = `<div class="mf2"><label class="lbl">صاحب الفلوس<select id="fO">${opt(mPre.owner || me)}</select></label><label class="lbl">اتسلمت لمين<select id="fTo">${opt(mPre.to || (bys[0] || {}).id || me)}</select></label><label class="lbl">للشنط<input class="in" id="fB" inputmode="numeric" placeholder="0" data-inp="mamt"></label><label class="lbl">لطلبه الشخصي<input class="in" id="fP" inputmode="numeric" placeholder="0" data-inp="mamt"></label></div>${ct}`;
+  if (t === "hand") f = `<div class="mf2"><label class="lbl">من<select id="fF">${opt(mPre.from || me, mm ? null : ps.filter(p => p.id === me))}</select></label><label class="lbl">لمين<select id="fTo">${opt(mPre.to || (bys[0] || {}).id)}</select></label><label class="lbl">فلوس مين<select id="fO">${opt(mPre.owner, mm ? null : (ownersHeld.length ? ownersHeld : ps))}</select></label><label class="lbl">المبلغ<input class="in" id="fA" inputmode="numeric" value="${esc(mPre.amt ?? "")}" placeholder="0" data-inp="mamt"></label></div>${ct}`;
+  if (t === "ret") f = `<div class="mf2"><label class="lbl">من<select id="fF">${opt(mPre.from || me, mm ? null : ps.filter(p => p.id === me))}</select></label><label class="lbl">لصاحبها<select id="fO">${opt(mPre.owner, mm ? null : (ownersHeld.length ? ownersHeld : ps))}</select></label><label class="lbl">المبلغ<input class="in" id="fA" inputmode="numeric" value="${esc(mPre.amt ?? "")}" placeholder="0" data-inp="mamt"></label><label class="lbl">من فلوس<select id="fOf"><option value="pers">طلبه الشخصي</option><option value="bags">مساهمة الشنط</option></select></label></div>${ct}`;
+  if (t === "exp") f = `<div class="mf2"><label class="lbl">مين دفع<select id="fF">${opt(mPre.from || me, bys.length ? bys : null)}</select></label><label class="lbl">المبلغ<input class="in" id="fA" inputmode="numeric" placeholder="0" data-inp="mamt"></label></div>${ct}`;
+  const hint = { pay: "فلوس دفعها حد، سواء للشنط أو لطلبه أو الاتنين، والفلوس دي راحت لمين.", hand: "إنت معاك فلوس حد وسلّمتها لحد تاني (غالبًا المشتري). اللي استلم هيوصله يأكّد.", ret: "رجّعت لصاحب الفلوس الباقي من فلوسه. هيوصله يأكّد.", exp: "فلوس اتصرفت على حاجة مش من الطلبية (نقل، أكياس…)." }[t];
+  return `<div class="chips">${Object.entries(TYP).filter(([k]) => k !== "exp" || mm).map(([k, l]) => `<button class="chip" data-act="mType" data-v="${k}" aria-pressed="${t === k}">${l}</button>`).join("")}</div><p class="sub" style="margin:0">${hint}</p>${f}<label class="lbl">ملاحظة<input class="in" id="fN" value="${esc(mPre.note ?? "")}"></label><button class="btn g" data-act="addMoney">سجّل</button>${mm ? "" : '<p class="sub" style="margin:0;font-size:13px">الحركة هتفضل «مستنية تأكيد» لحد ما الطرف التاني يأكّدها.</p>'}`;
+}
 views.money = () => {
-  if (!can("money")) return `<div class="wrap pg"><div><h2>حسابي</h2><p class="sub">فلوسك ومشترياتك في شنط رمضان ${A.YEAR}.</p></div>${acctHTML(A.AUTH.uid, true)}</div>`;
-  if (acctFor) { const id = acctFor; return `<div class="wrap pg"><div class="row"><h2 class="sp">حساب ${esc(pname(id))}</h2><button class="btn s sm" data-act="acctBack">رجوع</button></div>${acctHTML(id, true)}</div>`; }
-  const ms = yMoney(), S = k => ms.filter(m => m.kind === k).reduce((a, m) => a + m.amt, 0), H2 = h => ms.filter(m => m.how === h && m.kind !== "مصروف").reduce((a, m) => a + m.amt, 0); const ps = Object.values(persons()).filter(p => p.active !== false).sort((a, b) => a.name.localeCompare(b.name, "ar")); const bys = buyers();
-  return `<div class="wrap pg"><div><h2>الفلوس</h2><p class="sub">فلوس الشنط وفلوس مشتريات العيلة، ومع مين، وكل واحد ليه إيه.</p></div>
-  <div class="strip"><div><small>فلوس الشنط</small><b class="num gold">${fm(S("شنط"))} ج</b></div><div><small>مشتريات شخصية</small><b class="num">${fm(S("شخصي"))} ج</b></div><div><small>كاش</small><b class="num">${fm(H2("كاش"))} ج</b></div><div><small>تحويل</small><b class="num">${fm(H2("تحويل"))} ج</b></div><div><small>تكلفة الشنط</small><b class="num">${fm(A.P.bags)} ج</b></div><div><small>باقي فلوس الشنط</small><b class="num ${S("شنط") - A.P.bags < 0 ? "up" : ""}">${fm(S("شنط") - A.P.bags)} ج</b></div></div>
-  ${sec("m-add", "تسجيل فلوس", "", `<div class="grid2"><label class="lbl">مين<select id="fM">${ps.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("")}</select></label><label class="lbl">المبلغ<input class="in" id="fA" inputmode="numeric" placeholder="0"></label><label class="lbl">النوع<select id="fK"><option>شنط</option><option>شخصي</option><option value="مصروف">مصروف (دفع)</option></select></label><label class="lbl">كاش أو تحويل<select id="fH"><option>كاش</option><option>تحويل</option></select></label><label class="lbl">الفلوس مع مين<select id="fW">${bys.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("")}</select></label><label class="lbl">ملاحظة<input class="in" id="fN"></label></div><button class="btn g" data-act="addMoney">سجّل</button><details class="sec in" data-k="m-ppl"><summary><h3>شخص مش عنده حساب</h3><span class="sm">يتسجل باسمه بس</span></summary><div class="bd"><div class="row"><input class="in sp" id="npN" placeholder="الاسم"><input class="in sp" id="npP" placeholder="التليفون" inputmode="tel" dir="ltr"><button class="btn s sm" data-act="addPerson">إضافة</button></div></div></details>`, true)}
-  ${sec("m-hold", "عُهدة المشترين", "معاه كام واشترى بكام وباقي كام", `<div class="cards">${bys.map(m => { const h = holder(m.id); return `<div class="card"><b>${esc(m.name)}</b><p>استلم ${fm(h.rec)} ج · اشترى ${fm(h.buy)} ج${h.exp ? ` · مصاريف ${fm(h.exp)} ج` : ""}</p><div class="num ${h.left < 0 ? "up" : "gold"}" style="font:600 24px 'Readex Pro'">${h.left >= 0 ? "معاه" : "دافع زيادة"} ${fm(Math.abs(h.left))} ج</div></div>`; }).join("") || '<p class="sub">علّم المشترين من صفحة الأعضاء.</p>'}</div><p class="sub" style="font-size:13px;margin:0">«اشترى» بيتحسب من خانة «مين دفع» في قائمة الشراء.</p>`, true)}
-  ${sec("m-acc", "حساب كل واحد", "دوس على الاسم تشوف التفاصيل", `<div class="scroll"><table class="stack"><thead><tr><th>الاسم</th><th>للشنط</th><th>النسبة</th><th>لمشترياته</th><th>قيمة طلبه</th><th>ليه / عليه</th><th>كاش</th><th>تحويل</th></tr></thead><tbody>${ps.map(m => { const a = acct(m.id); return `<tr data-act="acct" data-id="${esc(m.id)}" style="cursor:pointer"><td><b>${esc(m.name)}</b></td><td class="n num">${fm(a.bags)}</td><td class="n num hm">${a.share.toFixed(1)}%</td><td class="n num hm">${fm(a.pers)}</td><td class="n num hm">${fm(a.ov)}</td><td class="n num ${a.bal < 0 ? "up" : ""}">${a.bal < 0 ? "عليه " : "ليه "}${fm(Math.abs(a.bal))}</td><td class="n num hm">${fm(a.cash)}</td><td class="n num hm">${fm(a.tr)}</td></tr>`; }).join("")}</tbody></table></div>`, true)}
-  ${sec("m-all", "كل الحركات", String(ms.length), ms.sort((x, y) => y.at - x.at).map(m => `<div class="me"><span><b>${esc(pname(m.mem))}</b> · ${esc(m.kind)} · ${esc(m.how)}${m.holder ? ` · مع ${esc(pname(m.holder))}` : ""}${m.note ? ` · ${esc(m.note)}` : ""}</span><b class="num">${fm(m.amt)} ج</b><small>${esc(ago(m.at))}</small><button class="chip sm" data-act="delMoney" data-id="${esc(m.id)}">احذف</button></div>`).join("") || '<p class="sub">مفيش لسه.</p>')}</div>`;
+  const me = A.AUTH.uid, all = canAllMoney(), mm = can("money");
+  if (acctFor && all) { const id = acctFor; return `<div class="wrap pg"><div class="row"><h2 class="sp">حساب ${esc(pname(id))}</h2><button class="btn s sm" data-act="acctBack">رجوع</button></div>${acctHTML(id, false)}</div>`; }
+  const pend = pendingForMe(); const T = totals(); const ms = yMoney(true);
+  const ps = Object.values(persons()).filter(p => p.active !== false).sort((a, b) => a.name.localeCompare(b.name, "ar")); const bys = ps.filter(p => p.buyer);
+  return `<div class="wrap pg"><div><h2>${mm || all ? "الفلوس" : "حسابي"}</h2><p class="sub">${mm || all ? "فلوس الشنط وفلوس مشتريات العيلة، ومع مين، وكل واحد ليه إيه." : `فلوسك ومشترياتك في شنط رمضان ${A.YEAR}.`}</p></div>
+  ${pend.length ? sec("m-pend", "مستني تأكيدك", String(pend.length), pend.map(m => `<div class="sh"><span>${mvText(m)}</span><small class="sub" style="margin:0">${esc(ctLbl(m))} · سجّلها ${esc(pname(m.by))} · ${esc(ago(m.at))}</small><div class="row"><button class="btn g sm" data-act="mOk" data-id="${esc(m.id)}">استلمت ✓</button><button class="btn r sm" data-act="mBad" data-id="${esc(m.id)}">مش مظبوط</button></div></div>`).join(""), true) : ""}
+  ${mm || all ? `<div class="strip"><div><small>فلوس الشنط ${A.YEAR}</small><b class="num gold">${fm(T.bags)} ج</b></div><div><small>تكلفة الشنط</small><b class="num">${fm(A.P.bags)} ج</b></div><div><small>باقي فلوس الشنط</small><b class="num ${T.bags - A.P.bags < 0 ? "up" : ""}">${fm(T.bags - A.P.bags)} ج</b></div>${all ? `<div><small>فلوس مشتريات شخصية</small><b class="num">${fm(T.pers)} ج</b></div>` : ""}</div>` : ""}
+  ${sec("m-me", mm || all ? "حسابي" : "حسابي في " + A.YEAR, "", acctHTML(me, true), !(mm || all))}
+  ${sec("m-add", "سجّل حركة فلوس", "دفع، تسليم، رجوع" + (mm ? "، مصروف" : ""), moneyForm(), !!mPre.t)}
+  ${mm || all ? sec("m-hold", "عُهدة المشترين", "معاه كام واشترى بكام وباقي كام", `<div class="cards">${(all ? bys : bys.filter(b => b.id === me)).map(m => { const h = holder(m.id); return `<div class="card"><b>${esc(m.name)}</b><p>استلم ${fm(h.rec)} ج · اشترى ${fm(h.buy)} ج${h.exp ? ` · مصاريف ${fm(h.exp)} ج` : ""}</p><div class="num ${h.left < 0 ? "up" : "gold"}" style="font:600 24px 'Readex Pro'">${h.left >= 0 ? "معاه" : "دافع زيادة"} ${fm(Math.abs(h.left))} ج</div></div>`; }).join("") || '<p class="sub">علّم المشترين من صفحة الأعضاء.</p>'}</div><p class="sub" style="font-size:13px;margin:0">«اشترى» بيتحسب من خانة «مين دفع» في قائمة الشراء.</p>`, true) : ""}
+  ${all ? sec("m-acc", "مساهمات الكل (سرّي)", "دوس على الاسم تشوف التفاصيل", `<div class="scroll"><table class="stack"><thead><tr><th>الاسم</th><th>للشنط</th><th>النسبة</th><th>لطلبه</th><th>قيمة طلبه</th><th>ليه / عليه</th><th>أمانات معاه</th><th>كاش</th><th>تحويل</th></tr></thead><tbody>${ps.map(p => ({ p, a: acct(p.id) })).filter(({ a }) => a.bags || a.pers || a.ov || a.cu.others).map(({ p, a }) => `<tr data-act="acct" data-id="${esc(p.id)}" style="cursor:pointer"><td><b>${esc(p.name)}</b> ${a.closed ? '<span class="dn">✓</span>' : ""}</td><td class="n num">${fm(a.bags)}</td><td class="n num hm">${a.share.toFixed(1)}%</td><td class="n num hm">${fm(a.pers)}</td><td class="n num hm">${fm(a.ov)}</td><td class="n num ${a.bal < 0 ? "up" : ""}">${a.bal < 0 ? "عليه " : "ليه "}${fm(Math.abs(a.bal))}</td><td class="n num hm ${a.cu.others ? "gold" : ""}">${fm(a.cu.others)}</td><td class="n num hm">${fm(a.cash)}</td><td class="n num hm">${fm(a.tr)}</td></tr>`).join("")}</tbody></table></div>`, true) : ""}
+  ${all ? sec("m-cus", "أمانات لسه عند الناس", "فلوس اتدفعت لوسيط ولسه ماتسلمتش", ps.filter(p => !p.buyer).map(p => ({ p, c: custody(p.id) })).filter(({ c }) => Math.abs(c.total) >= 1).map(({ p, c }) => `<div class="mv"><span><b>${esc(p.name)}</b> معاه: ${Object.entries(c.by).map(([o, v]) => `${esc(pname(o))} ${fm(v)}`).join("، ")}</span><b class="num gold">${fm(c.total)} ج</b></div>`).join("") || '<p class="sub">مفيش أمانات مفتوحة ✓</p>') : ""}
+  ${mm || all ? sec("m-all", all ? "كل الحركات" : "الحركات اللي تخصك", String(ms.length), ms.sort((x, y) => y.at - x.at).map(m => mvRow(m, isOwner() || (mm && m.by === me))).join("") || '<p class="sub">مفيش لسه.</p>') : ""}
+  ${mm ? sec("m-ppl", "شخص مش عنده حساب", "يتسجل باسمه بس", `<div class="row"><input class="in sp" id="npN" placeholder="الاسم"><input class="in sp" id="npP" placeholder="التليفون" inputmode="tel" dir="ltr"><button class="btn s sm" data-act="addPerson">إضافة</button></div>`) : ""}</div>`;
 };
-ACT.addMoney = () => { const a = toN($("fA").value); if (!(a > 0)) { $("fA").focus(); return; } put("money", { id: uid("m"), mem: $("fM").value, amt: a, kind: $("fK").value, how: $("fH").value, holder: $("fW").value || null, note: $("fN").value.trim(), at: Date.now(), yr: A.YEAR, by: A.AUTH.uid }); toast(`اتسجل ${fm(a)} ج`); render(); };
-ACT.delMoney = b => armBtn(b, () => { del("money", b.dataset.id); render(); });
+views.after_money = () => { mct(); if (canAllMoney()) { const t = totals(), s = (A.TOT || {})[A.YEAR] || {}; if (Math.abs((s.bags || 0) - t.bags) > .5 || Math.abs((s.pers || 0) - t.pers) > .5) A.S.set("meta/totals", { [A.YEAR]: t }, true).catch(() => {}); } };
+function mSum() { const v = id => toN(($(id) || {}).value) || 0; return mType === "pay" ? v("fB") + v("fP") : v("fA"); }
+function mct(src) { const c = $("fC"), t = $("fT"), s = $("fSum"); if (!c) return; const tot = mSum();
+  if (src === "amt") { if (!t.value) c.value = tot || ""; else c.value = Math.max(0, tot - (toN(t.value) || 0)) || ""; }
+  else if (src === "fC") t.value = Math.max(0, tot - (toN(c.value) || 0)) || ""; else if (src === "fT") c.value = Math.max(0, tot - (toN(t.value) || 0)) || "";
+  const ok = Math.abs((toN(c.value) || 0) + (toN(t.value) || 0) - tot) < .5; s.innerHTML = tot ? `الإجمالي <b class="num">${fm(tot)}</b> ج = كاش ${fm(toN(c.value) || 0)} + تحويل ${fm(toN(t.value) || 0)}${ok ? "" : ' <span class="up">(الكاش والتحويل مش مساويين الإجمالي)</span>'}` : ""; }
+INP.mamt = () => mct("amt"); INP.mct = b => mct(b.id);
+ACT.mType = b => { mType = b.dataset.v; mPre = { t: 1 }; render(); };
+ACT.mPre = b => { mType = b.dataset.t; mPre = { t: 1, owner: b.dataset.o, amt: b.dataset.v, cash: b.dataset.v, tr: "" }; open.add("m-add"); render(); setTimeout(() => $("fA")?.scrollIntoView({ block: "center" }), 50); };
+ACT.addMoney = async () => {
+  const me = A.AUTH.uid, mm = can("money"), val = id => ($(id) || {}).value || ""; const tot = mSum(); const cash = toN(val("fC")) || 0, tr = toN(val("fT")) || 0;
+  if (!(tot > 0)) { toast("اكتب المبلغ"); return; } if (Math.abs(cash + tr - tot) > .5) { toast("الكاش والتحويل لازم يساووا الإجمالي"); return; }
+  const m = { id: uid("m"), type: mType, at: Date.now(), yr: A.YEAR, by: me, byName: A.ME?.name || "", cash, tr, note: val("fN").trim() };
+  if (mType === "pay") Object.assign(m, { owner: val("fO"), to: val("fTo"), bags: toN(val("fB")) || 0, pers: toN(val("fP")) || 0 });
+  if (mType === "hand") Object.assign(m, { from: val("fF"), to: val("fTo"), owner: val("fO"), amt: tot });
+  if (mType === "ret") Object.assign(m, { from: val("fF"), owner: val("fO"), amt: tot, of: val("fOf") || "pers" });
+  if (mType === "exp") Object.assign(m, { from: val("fF"), amt: tot });
+  if (mType === "hand" && m.from === m.to) { toast("المسلّم والمستلم نفس الشخص"); return; }
+  // مين يأكّد
+  let conf = null;
+  if (!mm) { if (mType === "pay") conf = m.owner === me && m.to === me ? null : m.owner === me ? m.to : m.to === me ? m.owner : "x"; if (mType === "hand") conf = m.from === me ? m.to : "x"; if (mType === "ret") conf = m.from === me ? m.owner : "x"; if (mType === "exp") conf = "x"; }
+  if (conf === "x") { toast("تقدر تسجّل الحركات اللي إنت طرف فيها بس"); return; }
+  if (conf && !(persons()[conf] || {}).user) conf = null; // الطرف التاني مالوش حساب: بتتسجل على طول
+  m.status = conf ? "pending" : "ok"; m.conf = conf;
+  await put("money", m); if (m.status === "ok") incTot(m, 1);
+  if (conf) N.sys(`${A.ME?.name || ""} سجّل: ${mvText(m).replace(/<[^>]+>/g, "")}. أكّد لو مظبوط.`, { to: conf, link: "money" });
+  mPre = {}; toast(conf ? "اتسجلت ومستنية تأكيد" : "اتسجلت"); render();
+};
+function incTot(m, sgn) { const yr = String(m.yr || A.YEAR); if (m.type === "pay") A.S.inc("meta/totals", { [yr]: { bags: sgn * (+m.bags || 0), pers: sgn * (+m.pers || 0) } }).catch(() => {}); if (m.type === "ret") A.S.inc("meta/totals", { [yr]: { [m.of === "bags" ? "bags" : "pers"]: -sgn * (+m.amt || 0) } }).catch(() => {}); }
+ACT.mOk = async b => { const m = normM(ST.money[b.dataset.id]); await A.S.set("money/" + m.id, { status: "ok", okAt: Date.now() }, true); ST.money[m.id] = Object.assign({}, ST.money[m.id], { status: "ok" }); incTot(m, 1); N.sys(`${A.ME?.name || ""} أكّد: ${mvText(m).replace(/<[^>]+>/g, "")} ✓`, { to: m.by, link: "money" }); render(); };
+ACT.mBad = b => armBtn(b, async () => { const m = normM(ST.money[b.dataset.id]); await A.S.set("money/" + m.id, { status: "bad", okAt: Date.now() }, true); ST.money[m.id] = Object.assign({}, ST.money[m.id], { status: "bad" }); N.sys(`${A.ME?.name || ""} قال إن الحركة دي مش مظبوطة: ${mvText(m).replace(/<[^>]+>/g, "")}. راجعها.`, { to: m.by, link: "money" }); render(); });
+ACT.delMoney = b => armBtn(b, () => { const m = normM(ST.money[b.dataset.id]); if (okM(m)) incTot(m, -1); del("money", b.dataset.id); render(); });
 ACT.addPerson = () => { const n = $("npN").value.trim(); if (!n) return; put("people", { id: uid("p"), name: n, phone: $("npP").value.trim(), at: Date.now() }); render(); };
 ACT.acct = b => { acctFor = b.dataset.id; render(); scrollTo(0, 0); };
 ACT.acctBack = () => { acctFor = null; render(); };
@@ -315,10 +449,10 @@ ACT.sgUp = b => moveSong(b.dataset.id, -1); ACT.sgDn = b => moveSong(b.dataset.i
 
 /* ======================= CHAT ======================= */
 views.chat = () => { const L = Object.values(ST.chat).sort((a, b) => a.at - b.at);
-  return `<div class="wrap pg"><div><h2>شات العيلة</h2><p class="sub">أي حد عنده الشات بيشوف الرسايل أول بأول.</p></div><div class="msgs" id="msgs">${L.length ? L.map(m => `<div class="m ${m.uid === A.AUTH.uid ? "mine" : ""}"><small>${esc(m.name || "حد من العيلة")}</small>${esc(m.t).replace(/\n/g, "<br>")}<time>${esc(ago(m.at))}</time></div>`).join("") : '<p class="sub">لسه مفيش رسايل.</p>'}</div>
+  return `<div class="wrap pg"><div><h2>شات العيلة</h2><p class="sub">أي حد عنده الشات بيشوف الرسايل أول بأول.</p></div><div class="msgs" id="msgs">${L.length ? L.map(m => `<div class="m ${m.sys ? "sys" : m.uid === A.AUTH.uid ? "mine" : ""}"><small>${esc(m.name || "حد من العيلة")}</small>${esc(m.t).replace(/\n/g, "<br>")}<time>${esc(ago(m.at))}</time></div>`).join("") : '<p class="sub">لسه مفيش رسايل.</p>'}</div>
   <div class="chips row">${["الأسعار اتحدّثت، بصّوا على المقارنة", "موافقين على الخطة؟", "مين فاضي ينزل السوق؟", "طلبي جاهز"].map(t => `<button class="chip sm" data-act="qk" data-t="${esc(t)}">${esc(t)}</button>`).join("")}</div>
   <form class="cin" id="cf" onsubmit="return false"><textarea id="ct" placeholder="اكتب رسالة…" aria-label="رسالة"></textarea><button class="btn g" type="button" data-act="send">ابعت</button></form></div>`; };
-views.after_chat = () => { const b = $("msgs"); b.scrollTop = b.scrollHeight; $("ct").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ACT.send(); } }; };
+views.after_chat = () => { N.markSeen("chat"); const b = $("msgs"); b.scrollTop = b.scrollHeight; $("ct").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ACT.send(); } }; };
 ACT.qk = b => { $("ct").value = b.dataset.t; $("ct").focus(); };
 ACT.send = () => { const t = $("ct").value.trim(); if (!t) return; $("ct").value = ""; put("chat", { id: uid("c"), t: t.slice(0, 1000), at: Date.now(), uid: A.AUTH.uid, name: A.ME?.name || "" }); $("ct").blur(); render(); };
 
@@ -361,6 +495,11 @@ views.profile = () => { const u = A.ME || {};
   <p class="sub" style="margin:0">احفظ نسخة من بياناتك على Google Drive بتاعك: ملف بكل البيانات، وتقرير Excel. الموقع بيشوف بس الملفات اللي هو عملها في فولدر «شنط رمضان»، ومش بيقدر يفتح أي حاجة تانية في الـ Drive بتاعك.</p>
   ${D.linked() ? `<p class="sub" style="margin:0">${D.lastBackup() ? "آخر نسخة: " + esc(dateStr(D.lastBackup())) + " · " + esc(ago(D.lastBackup())) : "لسه ماعملتش نسخة."}</p><div class="row"><button class="btn g" data-act="dBackup">اعمل نسخة دلوقتي</button>${D.folderUrl() ? `<a class="btn s" target="_blank" rel="noopener" href="${esc(D.folderUrl())}">افتح الفولدر</a>` : ""}<button class="btn r sm" data-act="dUnlink">فك الربط</button></div>` : `<button class="btn g" data-act="dLink">اربط Google Drive</button>`}
   <p class="sub" id="dMsg" style="margin:0"></p></div>
+  <div class="pn" style="display:grid;gap:10px"><h3>الإشعارات</h3>
+  <label class="tg"><input type="checkbox" data-nact="snd" ${N.soundOn() ? "checked" : ""}> صوت للإشعارات والرسايل الجديدة طول ما الموقع مفتوح</label>
+  <p class="sub" style="margin:0">إشعارات الموبايل بتوصلك حتى لو الموقع مقفول (بتتأخر لحد 5 أو 10 دقايق). على الآيفون لازم الأول تحط الموقع على الشاشة الرئيسية وتفتحه منها.</p>
+  ${A.demo ? '<p class="sub" style="margin:0">مش متاحة في وضع التجربة.</p>' : PUSH.state() === "granted" ? `<div class="row"><span class="ok-badge">✓ متفعّلة على الجهاز ده</span><button class="btn s sm" data-act="pushOn">سجّل الجهاز تاني</button></div>` : PUSH.state() === "denied" ? '<p class="warn" style="margin:0">الإشعارات مقفولة للموقع ده من إعدادات المتصفح. افتح إعدادات الموقع في المتصفح واسمح بالإشعارات.</p>' : PUSH.state() === "unsupported" ? '<p class="sub" style="margin:0">المتصفح ده مش بيدعم الإشعارات. على الآيفون: حط الموقع على الشاشة الرئيسية وافتحه منها.</p>' : `<button class="btn g" data-act="pushOn">فعّل إشعارات الموبايل</button>`}
+  <p class="sub" id="pushMsg" style="margin:0"></p></div>
   <div class="row"><button class="btn s" data-act="pwReset">غيّر كلمة السر</button><button class="btn r" data-act="out">خروج</button></div></div>`; };
 ACT.saveProf = () => { const p = { name: $("pN").value.trim(), nameEn: $("pNe").value.trim(), phone: $("pPh").value.trim(), wa: $("pWa").value.trim() || $("pPh").value.trim(), birth: $("pB").value, upd: Date.now() }; if (!p.name) return; A.S.set("users/" + A.AUTH.uid, p, true).then(() => toast("اتحفظ")).catch(() => toast("ماتحفظش")); };
 CHG.photo = b => { const f = b.files[0]; if (!f) return; const img = new Image(); img.onload = () => { const c = document.createElement("canvas"); const s = 256, r = Math.max(s / img.width, s / img.height); c.width = c.height = s; const x = c.getContext("2d"); x.drawImage(img, (s - img.width * r) / 2, (s - img.height * r) / 2, img.width * r, img.height * r); const d = c.toDataURL("image/jpeg", .8); A.S.set("users/" + A.AUTH.uid, { photo: d, upd: Date.now() }, true).then(() => toast("الصورة اتحفظت")).catch(() => toast("ماتحفظتش")); URL.revokeObjectURL(img.src); }; img.src = URL.createObjectURL(f); };
@@ -386,7 +525,7 @@ ACT.yMode = b => { A.SET.yMode = b.dataset.v; if (b.dataset.v === "manual") A.SE
 CHG.yMan = b => { const v = toN(b.value); if (v > 2000 && v < 2100) { A.SET.yMan = v; changed(); } };
 CHG.hY = b => { hYear = +b.value; render(); };
 ACT.hSave = () => { const y = hYear, o = A.HO[y] = A.HO[y] || { items: {}, summary: {} }; o.items = o.items || {}; o.summary = o.summary || {}; main().querySelectorAll("[data-hs]").forEach(i => { const v = toN(i.value); if (!isNaN(v)) o.summary[i.dataset.hs] = v; }); main().querySelectorAll("[data-hk]").forEach(i => { const k = i.dataset.hk, f = i.dataset.hf; const v = f === "brand" ? i.value.trim() : toN(i.value); if (f === "brand" ? v : !isNaN(v)) { o.items[k] = o.items[k] || {}; o.items[k][f] = v; } }); mergeHist(); A.S.set("meta/history", { json: JSON.stringify(A.HO), at: Date.now() }).then(() => toast(`اتحفظت تعديلات ${y}`)).catch(() => toast("ماتحفظش")); render(); };
-ACT.closeY = b => armBtn(b, async () => { const y = A.YEAR, P = A.P; const o = { summary: { bags: P.N, spent: Math.round(P.bags), collected: yMoney().filter(m => m.kind === "شنط").reduce((a, m) => a + m.amt, 0) || P.M }, items: { "نقل": { p: +A.SET.fixed || 0 } } };
+ACT.closeY = b => armBtn(b, async () => { const y = A.YEAR, P = A.P; const o = { summary: { bags: P.N, spent: Math.round(P.bags), collected: totals().bags || P.M }, items: { "نقل": { p: +A.SET.fixed || 0 } } };
   cats().forEach(c => { const rs = P.rows.filter(r => r.c.key === c.key && r.role !== "pers"); if (!rs.length) return; const m = rs.find(r => r.role === "main") || rs[0]; o.items[c.key] = { brand: m.q.brand, w: c.key === "شنط" ? 1 : wOf(m.q), k: m.q.k, p: m.q.p, q: qty(c), cartons: rs.reduce((a, r) => a + r.ct, 0) }; });
   A.HO[y] = o; const ops = [["set", "meta/history", { json: JSON.stringify(A.HO), at: Date.now() }]]; Object.values(ST.users).forEach(u => { if (u.persist === false && u.active !== false && u.group !== "owner") ops.push(["merge", "users/" + u.id, { active: false, upd: Date.now() }]); });
   A.SET.choice = {}; A.SET.split = {}; A.SET.payer = {}; if (A.SET.yMode === "manual") A.SET.yMan = y + 1; mergeHist(); calcYear(); ops.push(["set", "meta/settings", Object.assign({}, A.SET, { at: Date.now() })]);
@@ -421,3 +560,5 @@ ACT.sgFile = async b => { const f = $("sgF").files[0]; if (!f) { $("sgF").click(
     $("sgU").value = D.playUrl(r.id); if (!$("sgT").value.trim()) $("sgT").value = f.name.replace(/\.[^.]+$/, ""); m.textContent = "اترفعت على Google Drive بتاعك. دوس «أضف» تحت."; }
   catch (e) { console.warn(e); m.textContent = "الرفع ماكملش. جرّب تاني."; } b.disabled = false; };
 CHG.sgFile = () => { const f = $("sgF").files[0]; const m = $("sgMsg"); if (f && m) m.textContent = `اخترت: ${f.name}. دوس «ارفع على Drive».`; };
+
+ACT.pushOn = async b => { b.disabled = true; const m = $("pushMsg"); try { m.textContent = "وافق على الإشعارات في نافذة المتصفح…"; await PUSH.enable(A.S, A.AUTH.uid); toast("إشعارات الموبايل اتفعّلت"); render(); } catch (e) { console.warn(e); const c = String(e.message || e); m.textContent = c === "denied" ? "رفضت الإشعارات. تقدر تسمح بيها من إعدادات المتصفح." : c === "unsupported" ? "المتصفح ده مش بيدعم الإشعارات." : "ماقدرتش أفعّلها، جرّب تاني."; b.disabled = false; } };

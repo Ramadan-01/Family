@@ -8,6 +8,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Aref+Ruqaa:wght@700&family=Readex+Pro:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b1730'/%3E%3Cpath d='M26 10h12l3 6H23Z' fill='%23c9952c'/%3E%3Cpath d='M18 16h28l-4 30H22Z' fill='%23e04a57'/%3E%3Cpath d='M23 20h18l-3 22H26Z' fill='%23ffe7a3'/%3E%3Cpath d='M24 46h16l-3 6H27Z' fill='%23c9952c'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -15,10 +18,11 @@
 <svg class="sc" aria-hidden="true" preserveAspectRatio="xMinYMin slice" viewBox="0 0 1200 150" id="skysvg"></svg>
 <div class="wrap">
 <div><h1>شنط رمضان <span class="num" style="font:600 .5em 'Readex Pro';color:#fff" id="yr"></span></h1><p id="tag">نسمع الأسعار، نقارن، نقرر، ونعرف كل واحد ليه إيه وعليه إيه</p></div>
-<a class="who" id="who" href="#profile" hidden></a>
+<div class="row" style="gap:8px"><button class="bell" id="bell" data-nact="bell" hidden></button><a class="who" id="who" href="#profile" hidden></a></div>
 </div>
 </header>
 <svg class="kh" aria-hidden="true"><defs><pattern id="kp" width="40" height="16" patternUnits="userSpaceOnUse"><rect width="40" height="16" fill="#e04a57"/><path d="M0 8 10 0 20 8 10 16Z" fill="#f5c451"/><path d="M20 8 30 0 40 8 30 16Z" fill="#1d3f8f"/><path d="M5 8 10 4 15 8 10 12Z" fill="#fff"/><path d="M25 8 30 4 35 8 30 12Z" fill="#59d3a2"/></pattern></defs><rect width="100%" height="16" fill="url(#kp)"/></svg>
+<a class="cd" id="cd" href="#orders" hidden></a>
 <nav class="tabs" id="tabs" aria-label="الأقسام" hidden></nav>
 <main id="main"><div class="auth"><div class="pn" style="text-align:center"><h3>بيحمّل…</h3><p class="sub">لحظة واحدة</p></div></div></main>
 <div id="pl" class="pl" hidden></div>
